@@ -120,3 +120,25 @@ main {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* 絵文字で返す: 札の下に丸いボタン 4 つ。返したら「届けました」 */
+.emo4 {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.emo4 button {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid #444;
+  background: #262624;
+  font-size: 20px;
+}
+.sent {
+  text-align: center;
+  color: #cfcbc2;
+}
+.sent b {
+  display: block;
+  font-size: 22px;
+}

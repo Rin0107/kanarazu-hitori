@@ -1,11 +1,22 @@
 // @vitest-environment happy-dom
 // 届いた (src/Gallery.tsx) の、受け入れテストにない分かれ道。
+import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 const pk = vi.hoisted(() => ({ register: vi.fn(), login: vi.fn() }));
 vi.mock("../../src/passkey", () => pk);
 
-import { GALLERY, button, click, render, section, setup, teardown, type World } from "./plan/app-harness";
+import {
+  GALLERY,
+  button,
+  click,
+  render,
+  section,
+  settle,
+  setup,
+  teardown,
+  type World,
+} from "./plan/app-harness";
 
 let w: World;
 beforeEach(() => {
@@ -41,4 +52,29 @@ test("通信そのものが失敗したら決まった文を出す", async () =>
   });
   const s = section(await render(), "届いた") as HTMLElement;
   expect(s.querySelector('[role="alert"]')?.textContent).toBe("読み込めませんでした");
+});
+
+test("絵文字のボタンの title は名前だけ。送っている間は 4 つとも押せない", async () => {
+  const s = section(await render(), "届いた") as HTMLElement;
+  const bs = () => [...s.querySelectorAll('[aria-label="絵文字で返す"] button')] as HTMLButtonElement[];
+  expect(bs().map((b) => b.title)).toEqual(["拍手", "すてき", "好き", "また見たい"]);
+  let done: () => void = () => {};
+  vi.mocked(fetch).mockImplementationOnce(
+    () => new Promise((ok) => (done = () => ok(new Response(JSON.stringify({ ok: true }))))),
+  );
+  await act(async () => bs()[0]?.click());
+  expect(bs().every((b) => b.disabled)).toBe(true);
+  await act(async () => done());
+  await settle();
+  expect(s.querySelector(".sent")).not.toBeNull();
+});
+
+test("通信そのものが失敗したら決まった文を出し、ボタンは残る", async () => {
+  const s = section(await render(), "届いた") as HTMLElement;
+  vi.mocked(fetch).mockRejectedValueOnce(new TypeError("offline"));
+  await click(button(s, "拍手を届ける"));
+  expect(s.querySelector('[role="alert"]')?.textContent).toBe(
+    "届けられませんでした。もう一度ためしてください",
+  );
+  expect(s.querySelector('[aria-label="絵文字で返す"]')).not.toBeNull();
 });
