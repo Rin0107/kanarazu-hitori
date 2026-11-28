@@ -1,8 +1,71 @@
 // D1 に触れてよいのはこのファイルだけ (scripts/db-guard.mjs が CI で止める)。守りの部分 (wakuwaku guard で書き換え禁止)。
 // 利用者のデータを読む・書く関数は全部 userId を受け取り、必ず `WHERE user_id = ?` を付ける (他人のデータを読めない・消せない)。
 // 利用者をまたいで引くのは、ログインの途中 (パスキーの ID・セッションの指紋から誰かを知る) だけ。
+// 作品は利用者をまたいで届ける (next)。返すのは GalleryWork だけで、user_id は返さない (持ち主の許可 2026-11-28)。
 
 import { makeNickname } from "../nickname";
+
+export const EMOJIS = ["👏", "✨", "💛", "🌱"] as const;
+export type Emoji = (typeof EMOJIS)[number];
+export type Kind = "image" | "text" | "url";
+
+export interface NewWork {
+  id: string;
+  kind: Kind;
+  title: string;
+  text: string | null;
+  url: string | null;
+  photo: Uint8Array | null;
+  photoType: string | null;
+}
+
+/** 届いた人に見せる作品。作者の利用者 ID は入れない (呼び名だけ)。 */
+export interface GalleryWork {
+  id: string;
+  kind: Kind;
+  title: string;
+  text: string | null;
+  url: string | null;
+  by: string;
+  createdAt: number;
+}
+
+/** 自分の作品。誰が返したかは入れない (数だけ)。 */
+export interface MyWork {
+  id: string;
+  kind: Kind;
+  title: string;
+  reached: number;
+  reactions: Record<Emoji, number>;
+  createdAt: number;
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+
+interface GalleryRow {
+  id: string;
+  kind: Kind;
+  title: string;
+  text: string | null;
+  url: string | null;
+  nick: string;
+  created_at: number;
+}
+
+const GALLERY_COLS =
+  "w.id, w.kind, w.title, w.text, w.url, COALESCE(p.nickname, 'だれか') AS nick, w.created_at";
+
+function toGallery(r: GalleryRow): GalleryWork {
+  return {
+    id: r.id,
+    kind: r.kind,
+    title: r.title,
+    text: r.text,
+    url: r.url,
+    by: r.nick,
+    createdAt: r.created_at,
+  };
+}
 
 export interface DbEnv {
   DB: D1Database;
@@ -371,6 +434,161 @@ export class Store {
       photo: toBytes(r.photo),
       photoType: r.photo_type,
     }));
+  }
+
+  // ---- 作品と届け先 (作品だけは利用者をまたいで届ける。user_id は返さない) ----
+
+  async addWork(userId: string, w: NewWork, now: number) {
+    await this.#db
+      .prepare(
+        "INSERT INTO works (id, user_id, kind, title, text, url, photo, photo_type, hidden, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)",
+      )
+      .bind(w.id, userId, w.kind, w.title, w.text, w.url, w.photo, w.photoType, now)
+      .run();
+  }
+
+  async countWorks(userId: string): Promise<number> {
+    const row = await this.#db
+      .prepare("SELECT count(*) AS n FROM works WHERE user_id = ?")
+      .bind(userId)
+      .first<{ n: number }>();
+    return (row as { n: number }).n;
+  }
+
+  /** 返していない届け先があればその作品、なければ新しく 1 つ選んで届ける。 */
+  async next(userId: string, now: number): Promise<GalleryWork | null> {
+    const pending = await this.#db
+      .prepare(
+        `SELECT ${GALLERY_COLS} FROM deliveries d JOIN works w ON w.id = d.work_id LEFT JOIN profiles p ON p.user_id = w.user_id WHERE d.viewer_id = ? AND d.emoji IS NULL AND w.hidden = 0 ORDER BY d.created_at ASC, w.id ASC LIMIT 1`,
+      )
+      .bind(userId)
+      .first<GalleryRow>();
+    if (pending !== null) return toGallery(pending);
+    const pick = await this.#db
+      .prepare(
+        `SELECT ${GALLERY_COLS} FROM works w LEFT JOIN profiles p ON p.user_id = w.user_id WHERE w.user_id <> ?1 AND w.hidden = 0 AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.work_id = w.id AND d.viewer_id = ?1) AND NOT EXISTS (SELECT 1 FROM reports r WHERE r.work_id = w.id AND r.user_id = ?1) ORDER BY ((SELECT count(*) FROM deliveries g WHERE g.viewer_id = w.user_id AND g.emoji IS NOT NULL) - (SELECT count(*) FROM deliveries d JOIN works x ON x.id = d.work_id WHERE x.user_id = w.user_id)) DESC, (SELECT count(*) FROM deliveries d WHERE d.work_id = w.id) ASC, w.created_at ASC, w.id ASC LIMIT 1`,
+      )
+      .bind(userId)
+      .first<GalleryRow>();
+    if (pick === null) return null;
+    await this.#db
+      .prepare(
+        "INSERT INTO deliveries (work_id, viewer_id, emoji, created_at, reacted_at) VALUES (?, ?, NULL, ?, NULL)",
+      )
+      .bind(pick.id, userId, now)
+      .run();
+    return toGallery(pick);
+  }
+
+  /** 届いた作品に絵文字を返す。1 回だけ。 */
+  async react(userId: string, workId: string, emoji: Emoji, now: number): Promise<boolean> {
+    const r = await this.#db
+      .prepare(
+        "UPDATE deliveries SET emoji = ?, reacted_at = ? WHERE work_id = ? AND viewer_id = ? AND emoji IS NULL",
+      )
+      .bind(emoji, now, workId, userId)
+      .run();
+    return r.meta.changes === 1;
+  }
+
+  /** 自分の作品を新しい順に。届いた人数 (返した人の数) と絵文字ごとの数だけ。 */
+  async mine(userId: string): Promise<MyWork[]> {
+    const { results } = await this.#db
+      .prepare(
+        "SELECT id, kind, title, created_at FROM works WHERE user_id = ? ORDER BY created_at DESC, id DESC",
+      )
+      .bind(userId)
+      .all<{ id: string; kind: Kind; title: string; created_at: number }>();
+    const counts = await this.#db
+      .prepare(
+        "SELECT d.work_id, d.emoji, count(*) AS n FROM deliveries d JOIN works w ON w.id = d.work_id WHERE w.user_id = ? AND d.emoji IS NOT NULL GROUP BY d.work_id, d.emoji",
+      )
+      .bind(userId)
+      .all<{ work_id: string; emoji: Emoji; n: number }>();
+    return results.map((r) => {
+      const reactions = Object.fromEntries(EMOJIS.map((e) => [e, 0])) as Record<Emoji, number>;
+      let reached = 0;
+      for (const c of counts.results)
+        if (c.work_id === r.id) {
+          reactions[c.emoji] = c.n;
+          reached += c.n;
+        }
+      return { id: r.id, kind: r.kind, title: r.title, reached, reactions, createdAt: r.created_at };
+    });
+  }
+
+  /** 持ち主だけが消せる。届け先と通報も消す。 */
+  async deleteWork(userId: string, id: string): Promise<boolean> {
+    const own = "work_id IN (SELECT id FROM works WHERE id = ? AND user_id = ?)";
+    const res = await this.#db.batch([
+      this.#db.prepare(`DELETE FROM deliveries WHERE ${own}`).bind(id, userId),
+      this.#db.prepare(`DELETE FROM reports WHERE ${own}`).bind(id, userId),
+      this.#db.prepare("DELETE FROM works WHERE id = ? AND user_id = ?").bind(id, userId),
+    ]);
+    return (res[2] as D1Result).meta.changes === 1;
+  }
+
+  /** 作者か、その作品が届いた人だけが読める。 */
+  async workPhoto(
+    userId: string,
+    id: string,
+  ): Promise<{ photo: Uint8Array<ArrayBuffer>; photoType: string } | null> {
+    const row = await this.#db
+      .prepare(
+        "SELECT w.photo, w.photo_type FROM works w WHERE w.id = ?1 AND (w.user_id = ?2 OR EXISTS (SELECT 1 FROM deliveries d WHERE d.work_id = w.id AND d.viewer_id = ?2))",
+      )
+      .bind(id, userId)
+      .first<{ photo: unknown; photo_type: string | null }>();
+    if (row === null || row.photo === null || row.photo_type === null) return null;
+    return { photo: toBytes(row.photo), photoType: row.photo_type };
+  }
+
+  /** 届いた作品だけを通報できる。3 人の通報で誰にも届かなくなる。 */
+  async report(userId: string, workId: string, now: number): Promise<boolean> {
+    const got = await this.#db
+      .prepare(
+        "SELECT 1 AS ok FROM deliveries d JOIN works w ON w.id = d.work_id WHERE d.work_id = ? AND d.viewer_id = ? AND w.user_id <> ?",
+      )
+      .bind(workId, userId, userId)
+      .first<{ ok: number }>();
+    if (got === null) return false;
+    await this.#db.batch([
+      this.#db
+        .prepare("INSERT OR IGNORE INTO reports (work_id, user_id, created_at) VALUES (?, ?, ?)")
+        .bind(workId, userId, now),
+      this.#db
+        .prepare("DELETE FROM deliveries WHERE work_id = ? AND viewer_id = ? AND emoji IS NULL")
+        .bind(workId, userId),
+      this.#db
+        .prepare(
+          "UPDATE works SET hidden = 1 WHERE id = ?1 AND (SELECT count(*) FROM reports WHERE work_id = ?1) >= 3",
+        )
+        .bind(workId),
+    ]);
+    return true;
+  }
+
+  /** 返さずに 24 時間たった届け先と、24 時間より前の記録を消す。 */
+  async sweep(now: number) {
+    await this.#db.batch([
+      this.#db.prepare("DELETE FROM deliveries WHERE emoji IS NULL AND created_at <= ?").bind(now - DAY),
+      this.#db.prepare("DELETE FROM actions WHERE created_at <= ?").bind(now - DAY),
+    ]);
+  }
+
+  async recordAction(userId: string, action: string, now: number) {
+    await this.#db
+      .prepare("INSERT INTO actions (user_id, action, created_at) VALUES (?, ?, ?)")
+      .bind(userId, action, now)
+      .run();
+  }
+
+  async countActions(userId: string, action: string, since: number): Promise<number> {
+    const row = await this.#db
+      .prepare("SELECT count(*) AS n FROM actions WHERE user_id = ? AND action = ? AND created_at >= ?")
+      .bind(userId, action, since)
+      .first<{ n: number }>();
+    return (row as { n: number }).n;
   }
 
   async #count(table: "clothes" | "outfits", userId: string): Promise<number> {
