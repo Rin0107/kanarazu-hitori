@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 const pk = vi.hoisted(() => ({ register: vi.fn(), login: vi.fn() }));
 vi.mock("../../src/passkey", () => pk);
 
-import { render, section, setup, tab, teardown, type World } from "./plan/app-harness";
+import { button, click, render, section, setup, tab, teardown, type World } from "./plan/app-harness";
 
 let w: World;
 beforeEach(() => {
@@ -35,4 +35,14 @@ test("誰が返したかは出さない (呼び名・利用者の ID を出さ�
   await tab(el, "自分の作品");
   const s = section(el, "自分の作品") as HTMLElement;
   expect(s.textContent).not.toMatch(/by|user|u[0-9]/);
+});
+
+test("消すの応答の形が違えば固定の文を出し、一覧に残す", async () => {
+  w.routes["works/m1"] = () => [200, { nope: 1 }];
+  const el = await render();
+  await tab(el, "自分の作品");
+  const s = section(el, "自分の作品") as HTMLElement;
+  await click(button(s.querySelector('li[data-id="m1"]') as Element, "消す"));
+  expect(s.querySelector('[role="alert"]')?.textContent).toBeTruthy();
+  expect(s.querySelector('li[data-id="m1"]')).not.toBeNull();
 });
