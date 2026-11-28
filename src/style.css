@@ -18,7 +18,7 @@ main {
   inset: 0;
   z-index: 10;
   overflow-y: auto;
-  background: #1a1a19;
+  background: Canvas;
   color: CanvasText;
 }
 .dialog-body {
