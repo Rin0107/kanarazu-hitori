@@ -10,3 +10,17 @@ main {
   margin: 0 auto;
   padding: 1rem;
 }
+/* ダイアログ: 全画面の上に重ね、本文は 36em の行でスクロールできる */
+.dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow-y: auto;
+  background: Canvas;
+  color: CanvasText;
+}
+.dialog-body {
+  max-width: 36em;
+  margin: 0 auto;
+  padding: 1rem;
+}
