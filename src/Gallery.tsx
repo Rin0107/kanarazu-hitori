@@ -1,7 +1,7 @@
 // 「届いた」の画面 (案 B「展示室」)。暗い部屋で 1 点だけを照明の下の額に飾り、下に札を出す。
 // 返せるのは絵文字 4 つだけ (言葉の欄はない。けなすことができない)。
 // 作品の文字は JSX の文字としてだけ出す (生の HTML を差し込まない)。
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, EMOJIS, api, workPhotoUrl, type Emoji, type GalleryWork } from "./client";
 
 type View =
@@ -122,6 +122,53 @@ function Respond({ work, onNext }: { work: GalleryWork; onNext: () => void }) {
   );
 }
 
+/** 部屋の右上の「その他」(⋯)。押すと小さなメニュー (通報する)。外を押すと閉じる。 */
+function More({ work, onReported }: { work: GalleryWork; onReported: () => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: MouseEvent) => {
+      if (box.current && e.target instanceof Node && !box.current.contains(e.target)) setOpen(false);
+    };
+    document.addEventListener("click", outside);
+    return () => document.removeEventListener("click", outside);
+  }, [open]);
+
+  async function report() {
+    setOpen(false);
+    if (!confirm("この作品を通報しますか?")) return;
+    try {
+      await api.report(work.id);
+    } catch {
+      // 送れなかったときも読み直す (同じ作品が出れば、もう一度通報できる)
+    }
+    onReported();
+  }
+
+  return (
+    <div className="more" ref={box}>
+      <button
+        type="button"
+        aria-label="その他"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        ⋯
+      </button>
+      {open && (
+        <div role="menu" aria-label="作品のメニュー" className="menu">
+          <button type="button" role="menuitem" onClick={() => void report()}>
+            通報する
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Gallery() {
   const [view, setView] = useState<View>({ state: "loading" });
 
@@ -162,6 +209,7 @@ export function Gallery() {
         )}
         {view.state === "done" && view.work !== null && (
           <>
+            <More key={`more-${view.work.id}`} work={view.work} onReported={reload} />
             <div className="frame">
               <Piece work={view.work} />
             </div>
