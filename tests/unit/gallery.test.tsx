@@ -89,3 +89,33 @@ test("通信そのものが失敗したら決まった文を出し、ボタン�
   );
   expect(s.querySelector('[aria-label="絵文字で返す"]')).not.toBeNull();
 });
+
+test.each([
+  ["サーバーが断ったら、その文", () => [500, { error: "いまは通報できません" }], "いまは通報できません"],
+  ["通信そのものが失敗したら、決まった文", null, "通報できませんでした。もう一度ためしてください"],
+] as const)("通報を送れなかったら %s を出し、同じ作品を残す (読み直さない)", async (_name, route, text) => {
+  const s = section(await render(), "届いた") as HTMLElement;
+  if (route) w.routes["gallery/g1/report"] = route as () => [number, unknown];
+  else vi.mocked(fetch).mockRejectedValueOnce(new TypeError("offline"));
+  const gets = () => w.calls.filter((c) => c === "GET gallery").length;
+  const before = gets();
+  await click(button(s, "その他"));
+  await click(document.querySelector('[role="menu"] [role="menuitem"]'));
+  expect(s.querySelector('[role="alert"]')?.textContent).toBe(text);
+  expect(gets()).toBe(before);
+  expect(s.querySelector(".frame img")).not.toBeNull();
+});
+
+test("メニューは「その他」をもう一度押すか、外を押すと閉じる。中を押しても閉じない", async () => {
+  const s = section(await render(), "届いた") as HTMLElement;
+  const menu = () => document.querySelector('[role="menu"][aria-label="作品のメニュー"]');
+  await click(button(s, "その他"));
+  expect(button(s, "その他")?.getAttribute("aria-expanded")).toBe("true");
+  await click(menu());
+  expect(menu()).not.toBeNull();
+  await click(s.querySelector(".plate"));
+  expect(menu()).toBeNull();
+  await click(button(s, "その他"));
+  await click(button(s, "その他"));
+  expect(menu()).toBeNull();
+});

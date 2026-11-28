@@ -125,6 +125,7 @@ function Respond({ work, onNext }: { work: GalleryWork; onNext: () => void }) {
 /** 部屋の右上の「その他」(⋯)。押すと小さなメニュー (通報する)。外を押すと閉じる。 */
 function More({ work, onReported }: { work: GalleryWork; onReported: () => void }) {
   const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -139,10 +140,13 @@ function More({ work, onReported }: { work: GalleryWork; onReported: () => void 
   async function report() {
     setOpen(false);
     if (!confirm("この作品を通報しますか?")) return;
+    setError(null);
     try {
       await api.report(work.id);
-    } catch {
-      // 送れなかったときも読み直す (同じ作品が出れば、もう一度通報できる)
+    } catch (e) {
+      // 送れなかった: 読み直さずにこの作品を残し、理由を出す (もう一度通報できる)
+      setError(message(e, "通報できませんでした。もう一度ためしてください"));
+      return;
     }
     onReported();
   }
@@ -164,6 +168,11 @@ function More({ work, onReported }: { work: GalleryWork; onReported: () => void 
             通報する
           </button>
         </div>
+      )}
+      {error && (
+        <p role="alert" className="menu">
+          {error}
+        </p>
       )}
     </div>
   );
