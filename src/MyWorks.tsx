@@ -9,7 +9,9 @@ type View = { state: "loading" } | { state: "done"; works: MyWork[] } | { state:
 function Row({ work }: { work: MyWork }) {
   return (
     <li data-id={work.id} className="work-row">
-      <div className="thumb">{work.kind === "image" ? <img src={workPhotoUrl(work.id)} alt="" /> : work.title}</div>
+      <div className="thumb">
+        {work.kind === "image" ? <img src={workPhotoUrl(work.id)} alt="" /> : work.title}
+      </div>
       <div>
         <div className="t">{work.title}</div>
         <div className="n">{work.reached === 0 ? "まだ届いていません" : `${work.reached}人に届いた`}</div>
