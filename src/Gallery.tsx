@@ -19,8 +19,7 @@ function Piece({ work }: { work: GalleryWork }) {
 export function Gallery() {
   const [view, setView] = useState<View>({ state: "loading" });
 
-  const load = useCallback(() => {
-    setView({ state: "loading" });
+  const fetchWork = useCallback(() => {
     api.gallery().then(
       (work) => setView({ state: "done", work }),
       (e: unknown) =>
@@ -28,10 +27,16 @@ export function Gallery() {
     );
   }, []);
 
-  useEffect(load, [load]);
+  useEffect(fetchWork, [fetchWork]);
 
   const again = (
-    <button type="button" onClick={load}>
+    <button
+      type="button"
+      onClick={() => {
+        setView({ state: "loading" });
+        fetchWork();
+      }}
+    >
       もう一度さがす
     </button>
   );
