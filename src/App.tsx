@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { z } from "zod";
 import { api, ApiError, type Clothing, type Outfit } from "./client";
+import { LegalDialog, type LegalKind } from "./Legal";
 import { login, register } from "./passkey";
 import { recommend, similarDays } from "./recommend";
 import { shrinkPhoto } from "./shrink";
@@ -40,6 +41,7 @@ export function App() {
 
 function Welcome({ onIn }: { onIn: () => void }) {
   const [error, setError] = useState("");
+  const [legal, setLegal] = useState<LegalKind | null>(null);
   const run = (f: () => Promise<void>) => () => {
     setError("");
     f().then(onIn, (e: unknown) => setError(message(e)));
@@ -58,6 +60,15 @@ function Welcome({ onIn }: { onIn: () => void }) {
         パスキーでログイン
       </button>
       {error && <p role="alert">{error}</p>}
+      <p>
+        <button type="button" onClick={() => setLegal("terms")}>
+          利用規約
+        </button>
+        <button type="button" onClick={() => setLegal("privacy")}>
+          プライバシーポリシー
+        </button>
+      </p>
+      {legal && <LegalDialog kind={legal} onClose={() => setLegal(null)} />}
     </main>
   );
 }
