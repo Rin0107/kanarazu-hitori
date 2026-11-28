@@ -10,3 +10,113 @@ main {
   margin: 0 auto;
   padding: 1rem;
 }
+/* ダイアログ: 全画面の上に重ね、本文は 36em の行でスクロールできる */
+.dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow-y: auto;
+  background: Canvas;
+  color: CanvasText;
+}
+.dialog-body {
+  max-width: 36em;
+  margin: 0 auto;
+  padding: 1rem;
+}
+/* 下のタブ: 画面の下に固定し、3 つを同じ幅に */
+.tabs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: Canvas;
+  border-top: 1px solid GrayText;
+}
+.tabs button {
+  padding: 0.75rem 0;
+}
+.tabs button[aria-current="page"] {
+  font-weight: bold;
+}
+* {
+  box-sizing: border-box;
+}
+/* 出すの画面: 入力欄は親の幅に縮む (360px でもはみ出さない) */
+.post {
+  display: grid;
+  gap: 0.75rem;
+}
+.post fieldset {
+  display: flex;
+  gap: 1rem;
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+.post input,
+.post textarea {
+  width: 100%;
+  min-width: 0;
+}
+.post input[type="radio"] {
+  width: auto;
+}
+/* 出す絵の下見: 小さな額 (金色の枠) */
+.preview {
+  display: block;
+  width: 100%;
+  max-width: 240px;
+  height: auto;
+  border: 6px solid #c9b48a;
+}
+/* 展示室 (届いた): 暗い部屋に 1 点、照明の下の金色の額。文章は額の中の紙に明朝で */
+.room {
+  background: radial-gradient(70% 45% at 50% 30%, #3a3a38 0%, #1a1a19 70%);
+  color: #edebe6;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.frame {
+  background: #c9b48a;
+  padding: 10px;
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.5),
+    inset 0 0 0 3px #8e7a52;
+  max-width: min(86vw, 360px);
+}
+.frame img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.paper {
+  background: #f3eee3;
+  color: #2b2621;
+  padding: 24px 20px;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  line-height: 2.05;
+  white-space: pre-line;
+  line-break: strict;
+}
+.paper b {
+  display: block;
+  margin-bottom: 8px;
+  letter-spacing: 0.06em;
+}
+.plate {
+  background: #2a2a28;
+  border: 1px solid #444;
+  color: #cfcbc2;
+  padding: 3px 10px;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
