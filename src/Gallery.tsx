@@ -12,13 +12,62 @@ const EMOJI_NAMES: Record<Emoji, string> = { "👏": "拍手", "✨": "すてき
 
 const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
+/** URL の作品の行き先のホスト名。https の URL だけ。それ以外は空 (開けない・URL の文字を出さない)。 */
+function httpsHost(url: string | null): string {
+  let host = "";
+  try {
+    const u = new URL(url ?? "");
+    if (u.protocol === "https:") host = u.hostname;
+  } catch {
+    // URL として読めない: 開かない
+  }
+  return host;
+}
+
 function Piece({ work }: { work: GalleryWork }) {
   if (work.kind === "image") return <img src={workPhotoUrl(work.id)} alt={work.title} />;
   return (
     <div className="paper">
       <b>{work.title}</b>
-      {work.kind === "text" ? work.text : work.url}
+      {work.kind === "text" ? work.text : httpsHost(work.url)}
     </div>
+  );
+}
+
+/** 外のページへ移る前の確かめ。行き先の URL を全部見せる。 */
+function LeaveDialog({ url, onClose }: { url: string; onClose: () => void }) {
+  const go = () => {
+    window.open(url, "_blank", "noopener,noreferrer");
+    onClose();
+  };
+  return (
+    <div role="dialog" aria-modal="true" aria-label="外のページに移ります" className="dialog">
+      <div className="dialog-body">
+        <h2>外のページに移ります</h2>
+        <p>
+          <code className="leave-url">{url}</code>
+        </p>
+        <button type="button" onClick={go}>
+          開く
+        </button>
+        <button type="button" onClick={onClose}>
+          やめる
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** URL の作品の「開く」。https のときだけ置く。リンク (a) は置かない。 */
+function OpenUrl({ url }: { url: string }) {
+  const [asking, setAsking] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setAsking(true)}>
+        開く
+      </button>
+      {asking && <LeaveDialog url={url} onClose={() => setAsking(false)} />}
+    </>
   );
 }
 
@@ -117,6 +166,9 @@ export function Gallery() {
               <Piece work={view.work} />
             </div>
             <div className="plate">{`「${view.work.title}」 · ${view.work.by}`}</div>
+            {view.work.kind === "url" && view.work.url !== null && httpsHost(view.work.url) !== "" && (
+              <OpenUrl key={view.work.id} url={view.work.url} />
+            )}
             <Respond key={view.work.id} work={view.work} onNext={reload} />
           </>
         )}

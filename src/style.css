@@ -24,6 +24,10 @@ main {
   margin: 0 auto;
   padding: 1rem;
 }
+/* 外のページの URL: 長くても折り返して全部見せる */
+.leave-url {
+  overflow-wrap: anywhere;
+}
 /* 下のタブ: 画面の下に固定し、3 つを同じ幅に */
 .tabs {
   position: fixed;

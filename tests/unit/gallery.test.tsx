@@ -24,13 +24,24 @@ beforeEach(() => {
 });
 afterEach(teardown);
 
-test("URL の作品は、紙に題と URL を文字で出す (リンクにしない)", async () => {
+test("URL の作品は、紙に題とホスト名を文字で出す (リンクにしない)", async () => {
   w.queue = [GALLERY[2]];
   const s = section(await render(), "届いた") as HTMLElement;
   const paper = s.querySelector(".frame .paper") as HTMLElement;
-  expect(paper.textContent).toBe("小さな時計https://clock.example.app/");
+  expect(paper.textContent).toBe("小さな時計clock.example.app");
   expect(s.querySelector("a")).toBeNull();
   expect(s.querySelector(".plate")?.textContent).toBe("「小さな時計」 · ねむいネコ");
+});
+
+test.each([
+  ["http の URL", "http://clock.example.app/"],
+  ["URL として読めない文字", "これはURLではない"],
+  ["URL がない", null],
+])("URL の作品で %s なら、紙は題だけで「開く」を置かない", async (_name, url) => {
+  w.queue = [{ ...GALLERY[2], url }];
+  const s = section(await render(), "届いた") as HTMLElement;
+  expect((s.querySelector(".frame .paper") as HTMLElement).textContent).toBe("小さな時計");
+  expect([...s.querySelectorAll("button")].some((b) => b.textContent === "開く")).toBe(false);
 });
 
 test("サーバーが断ったらその文を出し、「もう一度さがす」で読み直せる", async () => {
