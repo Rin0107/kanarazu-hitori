@@ -1,5 +1,4 @@
 -- 持ち主の許可 2026-11-28。名前・IP は持たない。
--- 守りの部分 (wakuwaku guard で書き換え禁止)。作品・届け先・絵文字の反応と、同意した規約の版・自動の呼び名だけを持つ。
 
 CREATE TABLE profiles (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
