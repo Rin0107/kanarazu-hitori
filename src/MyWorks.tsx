@@ -1,9 +1,11 @@
 // 「自分の作品」の画面。作品ごとに「N人に届いた」と、1 以上の絵文字の数だけを出す。
 // 誰が返したかは出さない (サーバーも数しか返さない)。タブを開くたびに読み直す。
 // 作品はいつでも消せる (確かめてから。消したら届いた絵文字も消える)。
+// 下に設定 (パスキー・規約・ポリシー・お問い合わせ・ログアウト・アカウントを削除)。言葉は決まった名前だけ。
 import { useEffect, useState } from "react";
 import { ApiError, EMOJIS, api, workPhotoUrl, type MyWork } from "./client";
 import type { TabProps } from "./Home";
+import { LegalDialog, type LegalKind } from "./Legal";
 
 type View = { state: "loading" } | { state: "done"; works: MyWork[] } | { state: "error"; message: string };
 
@@ -31,7 +33,61 @@ function Row({ work, onDelete }: { work: MyWork; onDelete: () => void }) {
   );
 }
 
-export function MyWorks({ setTab }: TabProps) {
+/** お問い合わせ。送る欄は、問い合わせの受け先 (持ち主の許可が要る) ができるまで置かない。 */
+function ContactDialog({ onClose }: { onClose: () => void }) {
+  return (
+    <div role="dialog" aria-modal="true" aria-label="お問い合わせ" className="dialog">
+      <div className="dialog-body">
+        <h2>お問い合わせ</h2>
+        <p>準備中です</p>
+        <button type="button" onClick={onClose}>
+          閉じる
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Settings({ onOut }: { onOut: () => void }) {
+  const [open, setOpen] = useState<LegalKind | "contact" | null>(null);
+  const close = () => setOpen(null);
+  return (
+    <>
+      <div aria-label="設定" className="settings">
+        <div className="set-row">
+          <span>パスキー</span>
+          <span>パスキーでログイン中</span>
+        </div>
+        <button type="button" onClick={() => setOpen("terms")}>
+          利用規約
+        </button>
+        <button type="button" onClick={() => setOpen("privacy")}>
+          プライバシーポリシー
+        </button>
+        <button type="button" onClick={() => setOpen("contact")}>
+          お問い合わせ
+        </button>
+        <button type="button" onClick={() => api.logout().then(onOut, onOut)}>
+          ログアウト
+        </button>
+        <button
+          type="button"
+          className="danger"
+          onClick={() => {
+            if (confirm("アカウントと、出した作品・届いた絵文字を全部消しますか?"))
+              api.deleteAccount().then(onOut, onOut);
+          }}
+        >
+          アカウントを削除
+        </button>
+      </div>
+      {open === "contact" && <ContactDialog onClose={close} />}
+      {(open === "terms" || open === "privacy") && <LegalDialog kind={open} onClose={close} />}
+    </>
+  );
+}
+
+export function MyWorks({ setTab, onOut }: TabProps & { onOut: () => void }) {
   const [view, setView] = useState<View>({ state: "loading" });
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -73,6 +129,7 @@ export function MyWorks({ setTab }: TabProps) {
           ))}
         </ul>
       )}
+      <Settings onOut={onOut} />
     </section>
   );
 }

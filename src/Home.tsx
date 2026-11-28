@@ -14,9 +14,9 @@ export interface TabProps {
   setTab: (t: Tab) => void;
 }
 
-function Panel(props: TabProps) {
+function Panel(props: TabProps & { onOut: () => void }) {
   if (props.tab === "届いた") return <Gallery />;
-  if (props.tab === "出す") return <PostForm {...props} />;
+  if (props.tab === "出す") return <PostForm tab={props.tab} setTab={props.setTab} />;
   return <MyWorks {...props} />;
 }
 
@@ -24,8 +24,8 @@ export function Home({ onOut }: { onOut: () => void }) {
   const [tab, setTab] = useState<Tab>("届いた");
   return (
     <main>
-      <Panel key={tab} tab={tab} setTab={setTab} />
-      {/* ログアウトとアカウントの削除は、設定の画面 (後の task) ができるまでここに置く。
+      <Panel key={tab} tab={tab} setTab={setTab} onOut={onOut} />
+      {/* ログアウトとアカウントの削除は「自分の作品」の下の設定にもある。ここのものは、外すときに tests/unit/home.test.tsx も直す (別の task)。
           服の書き出し (/api/export) は服の画面と一緒に外した (サーバーの片付けは別の task) */}
       <footer>
         <button type="button" onClick={() => api.logout().then(onOut, onOut)}>

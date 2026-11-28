@@ -198,3 +198,17 @@ main {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* 設定: 「自分の作品」の下に、決まった名前のボタンを縦に並べる */
+.settings {
+  display: grid;
+  gap: 8px;
+  margin-top: 24px;
+}
+.set-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.settings .danger {
+  color: #c0392b;
+}
