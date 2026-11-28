@@ -4,7 +4,8 @@
 export type PiiKind = "電話番号" | "メールアドレス" | "URL" | "SNS の ID" | "住所";
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
-const URL_LIKE = /https?:\/\/|www\.|[A-Za-z0-9-]+\.(?:com|net|org|jp|io|co|me|info|xyz|app|dev|test)(?![A-Za-z])/i;
+const URL_LIKE =
+  /https?:\/\/|www\.|[A-Za-z0-9-]+\.(?:com|net|org|jp|io|co|me|info|xyz|app|dev|test)(?![A-Za-z])/i;
 const PHONE_CANDIDATE = /[+(]?\d[\d\s()-]{7,18}\d/g;
 const SNS_AT = /(^|[^A-Za-z0-9_.])@[A-Za-z0-9_.]{2,30}/;
 const SNS_LINE = /(?:line|ライン)\s*id/i;
