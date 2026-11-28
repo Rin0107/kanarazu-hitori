@@ -2,6 +2,8 @@
 // 利用者のデータを読む・書く関数は全部 userId を受け取り、必ず `WHERE user_id = ?` を付ける (他人のデータを読めない・消せない)。
 // 利用者をまたいで引くのは、ログインの途中 (パスキーの ID・セッションの指紋から誰かを知る) だけ。
 
+import { makeNickname } from "../nickname";
+
 export interface DbEnv {
   DB: D1Database;
 }
@@ -181,11 +183,56 @@ export class Store {
 
   /** アカウントと全データを消す。 */
   async deleteUser(userId: string) {
+    const ofMyWorks = "work_id IN (SELECT id FROM works WHERE user_id = ?)";
     await this.#db.batch(
-      ["outfit_items", "outfits", "clothes", "logins", "passkeys"]
-        .map((t) => this.#db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(userId))
+      [
+        this.#db.prepare(`DELETE FROM deliveries WHERE ${ofMyWorks}`).bind(userId),
+        this.#db.prepare(`DELETE FROM reports WHERE ${ofMyWorks}`).bind(userId),
+        this.#db.prepare("DELETE FROM deliveries WHERE viewer_id = ?").bind(userId),
+      ]
+        .concat(
+          [
+            "reports",
+            "actions",
+            "works",
+            "profiles",
+            "outfit_items",
+            "outfits",
+            "clothes",
+            "logins",
+            "passkeys",
+          ].map((t) => this.#db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(userId)),
+        )
         .concat([this.#db.prepare("DELETE FROM users WHERE id = ?").bind(userId)]),
     );
+  }
+
+  // ---- プロフィール (同意した規約の版と自動の呼び名だけ) ----
+
+  /** なければ自動の呼び名つきで作り、今のものを返す。 */
+  async ensureProfile(userId: string, now: number): Promise<{ agreedVersion: number; nickname: string }> {
+    await this.#db
+      .prepare("INSERT OR IGNORE INTO profiles VALUES (?, 0, ?, ?)")
+      .bind(userId, makeNickname(), now)
+      .run();
+    return (await this.getProfile(userId)) as { agreedVersion: number; nickname: string };
+  }
+
+  async getProfile(userId: string): Promise<{ agreedVersion: number; nickname: string } | null> {
+    const row = await this.#db
+      .prepare("SELECT agreed_version, nickname FROM profiles WHERE user_id = ?")
+      .bind(userId)
+      .first<{ agreed_version: number; nickname: string }>();
+    return row === null ? null : { agreedVersion: row.agreed_version, nickname: row.nickname };
+  }
+
+  /** 同意した規約の版を書く。プロフィールがなければ false。 */
+  async agree(userId: string, version: number): Promise<boolean> {
+    const r = await this.#db
+      .prepare("UPDATE profiles SET agreed_version = ? WHERE user_id = ?")
+      .bind(version, userId)
+      .run();
+    return r.meta.changes === 1;
   }
 
   // ---- 利用者のデータ (全部 user_id で絞る) ----
