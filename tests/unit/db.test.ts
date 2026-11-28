@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { LIMITS, Store, toBytes } from "../../src/worker/db";
+import { EMOJIS, LIMITS, Store, toBytes } from "../../src/worker/db";
 import { fakeEnv } from "./fake-d1";
 import { runs } from "./fc";
 
@@ -211,6 +211,43 @@ describe("服とコーデ", () => {
     expect(await s.exportClothes("a")).toEqual([
       { id: "s1", kind: "top", warmth: 2, label: "白シャツ", createdAt: NOW, photo, photoType: "image/jpeg" },
     ]);
+  });
+
+  test("作品: PBT (でたらめな順に出して返しても、next は自分の作品をけっして返さない)", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(
+          fc.record({
+            who: fc.constantFrom("a", "b", "c"),
+            op: fc.integer({ min: 0, max: 2 }),
+            e: fc.constantFrom(...EMOJIS),
+          }),
+          { maxLength: 15 },
+        ),
+        async (ops) => {
+          const { s } = await setup("a", "b", "c");
+          const owner = new Map<string, string>();
+          for (const [i, o] of ops.entries()) {
+            if (o.op === 0) {
+              const id = `${o.who}-w${i}`;
+              owner.set(id, o.who);
+              await s.addWork(
+                o.who,
+                { id, kind: "text", title: "題", text: "文", url: null, photo: null, photoType: null },
+                NOW + i,
+              );
+            } else {
+              const w = await s.next(o.who, NOW + i);
+              if (w !== null) {
+                expect(owner.get(w.id)).not.toBe(o.who);
+                if (o.op === 2) await s.react(o.who, w.id, o.e, NOW + i);
+              }
+            }
+          }
+        },
+      ),
+      { ...runs(), numRuns: Math.min(runs().numRuns ?? 50, 50) },
+    );
   });
 
   test("アカウントを消すと、その人の行は全部消え、ほかの人は残る", async () => {
