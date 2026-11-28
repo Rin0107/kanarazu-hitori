@@ -50,9 +50,21 @@ function ContactDialog({ onClose }: { onClose: () => void }) {
 
 function Settings({ onOut }: { onOut: () => void }) {
   const [open, setOpen] = useState<LegalKind | "contact" | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const close = () => setOpen(null);
+  // 消せなかったら、消えたように見せない (はじめの画面へ移らず、理由を出す)
+  const deleteAccount = () => {
+    if (!confirm("アカウントと、出した作品・届いた絵文字を全部消しますか?")) return;
+    setError(null);
+    api
+      .deleteAccount()
+      .then(onOut, (e: unknown) =>
+        setError(message(e, "アカウントを削除できませんでした。もう一度ためしてください")),
+      );
+  };
   return (
     <>
+      {error && <p role="alert">{error}</p>}
       <div aria-label="設定" className="settings">
         <div className="set-row">
           <span>パスキー</span>
@@ -70,14 +82,7 @@ function Settings({ onOut }: { onOut: () => void }) {
         <button type="button" onClick={() => api.logout().then(onOut, onOut)}>
           ログアウト
         </button>
-        <button
-          type="button"
-          className="danger"
-          onClick={() => {
-            if (confirm("アカウントと、出した作品・届いた絵文字を全部消しますか?"))
-              api.deleteAccount().then(onOut, onOut);
-          }}
-        >
+        <button type="button" className="danger" onClick={deleteAccount}>
           アカウントを削除
         </button>
       </div>

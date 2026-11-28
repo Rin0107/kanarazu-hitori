@@ -57,3 +57,20 @@ test("お問い合わせのダイアログは「閉じる」で閉じる", async
   );
   expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
+
+test.each([
+  ["サーバーの文", [500, { error: "いまは消せません" }], "いまは消せません"],
+  ["形が違う応答", [200, { nope: 1 }], null],
+] as const)("アカウントを削除に失敗したら (%s)、はじめの画面へ移らず理由を出す", async (_n, res, text) => {
+  w.routes.account = () => res as [number, unknown];
+  const el = await render();
+  await tab(el, "自分の作品");
+  const s = section(el, "自分の作品") as HTMLElement;
+  await click(button(s.querySelector('[aria-label="設定"]') as Element, "アカウントを削除"));
+  expect(w.calls).toContain("DELETE account");
+  const alert = s.querySelector('[role="alert"]')?.textContent;
+  if (text === null) expect(alert).toBeTruthy();
+  else expect(alert).toBe(text);
+  expect(button(el, "はじめる")).toBeUndefined();
+  expect(s.querySelector('[aria-label="設定"]')).not.toBeNull();
+});
