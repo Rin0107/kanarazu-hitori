@@ -1,6 +1,7 @@
 // 同意したあとの画面。下のタブで「届いた」「出す」「自分の作品」を切り替える (案 B「展示室」)。
 import { useState } from "react";
 import { api } from "./client";
+import { PostForm } from "./PostForm";
 
 export const TABS = ["届いた", "出す", "自分の作品"] as const;
 export type Tab = (typeof TABS)[number];
@@ -11,9 +12,10 @@ export interface TabProps {
   setTab: (t: Tab) => void;
 }
 
-function Panel({ tab }: TabProps) {
-  // 中身は後の task で入れる
-  return <section aria-label={tab} />;
+function Panel(props: TabProps) {
+  if (props.tab === "出す") return <PostForm {...props} />;
+  // ほかの中身は後の task で入れる
+  return <section aria-label={props.tab} />;
 }
 
 export function Home({ onOut }: { onOut: () => void }) {
