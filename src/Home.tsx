@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { api } from "./client";
 import { Gallery } from "./Gallery";
+import { MyWorks } from "./MyWorks";
 import { PostForm } from "./PostForm";
 
 export const TABS = ["届いた", "出す", "自分の作品"] as const;
@@ -16,8 +17,7 @@ export interface TabProps {
 function Panel(props: TabProps) {
   if (props.tab === "届いた") return <Gallery />;
   if (props.tab === "出す") return <PostForm {...props} />;
-  // ほかの中身は後の task で入れる
-  return <section aria-label={props.tab} />;
+  return <MyWorks {...props} />;
 }
 
 export function Home({ onOut }: { onOut: () => void }) {
