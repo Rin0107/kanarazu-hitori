@@ -2,6 +2,7 @@
 // 決まり: D1 には直接触れない (src/worker/db.ts の Store だけを使う。scripts/db-guard.mjs)。入力は全部 zod で検査し、大きさの上限をかける。
 // 利用者 ID は index.ts がセッションから決めて渡す。クライアントから受け取らない。
 import { z } from "zod";
+import { TERMS_VERSION } from "../terms";
 import { LIMITS, type Store } from "./db";
 import { checkPhoto } from "./photo";
 import { randomId } from "./session";
@@ -50,6 +51,10 @@ export function json(body: unknown, status = 200): Response {
 
 const notFound = () => json({ error: "見つからない" }, 404);
 const bad = (error: string) => json({ error }, 400);
+/** 規約の今の版に同意していないときの応答 (同意が要る道で使う)。 */
+export const notAgreed = () => json({ error: "規約に同意していない" }, 403);
+
+export const AgreeInput = z.object({ version: z.literal(TERMS_VERSION) });
 
 /** JSON の本文を、大きさの上限つきで読む。形が違えば null。 */
 export async function readJson(req: Request): Promise<unknown> {
@@ -87,9 +92,25 @@ type Handler = (c: Ctx) => Promise<Response>;
 
 export const DEFAULT_OUTFITS = 60;
 
+/** 規約の今の版に同意しているか。 */
+export async function agreed(c: Ctx): Promise<boolean> {
+  return (await c.store.getProfile(c.userId))?.agreedVersion === TERMS_VERSION;
+}
+
 /** 機能はここに足す。ハンドラーは Store の関数を呼ぶだけ (利用者 ID は c.userId)。 */
 export const ROUTES = new Map<string, Handler>(
   Object.entries({
+    "GET profile": async (c) => {
+      const p = await c.store.ensureProfile(c.userId, c.now);
+      return json({ agreedVersion: p.agreedVersion, termsVersion: TERMS_VERSION, nickname: p.nickname });
+    },
+    "POST agree": async (c) => {
+      const p = AgreeInput.safeParse(await readJson(c.req));
+      if (!p.success) return bad("版が違う");
+      await c.store.ensureProfile(c.userId, c.now);
+      await c.store.agree(c.userId, p.data.version);
+      return json({ ok: true });
+    },
     "GET clothes": async (c) => json({ clothes: await c.store.listClothes(c.userId) }),
     "POST clothes": async (c) => {
       const p = NewClothingInput.safeParse(await readJson(c.req));
