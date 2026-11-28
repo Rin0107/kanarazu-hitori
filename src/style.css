@@ -4,6 +4,8 @@
 }
 body {
   margin: 0;
+  background: #1a1a19;
+  color: #edebe6;
 }
 main {
   max-width: 40rem;
@@ -16,7 +18,7 @@ main {
   inset: 0;
   z-index: 10;
   overflow-y: auto;
-  background: Canvas;
+  background: #1a1a19;
   color: CanvasText;
 }
 .dialog-body {
@@ -28,7 +30,7 @@ main {
 .leave-url {
   overflow-wrap: anywhere;
 }
-/* 下のタブ: 画面の下に固定し、3 つを同じ幅に */
+/* 下のタブ: 画面の下に固定し、3 つを同じ幅に。端末の切り欠き (ホームバー) の分だけ上げる */
 .tabs {
   position: fixed;
   left: 0;
@@ -36,8 +38,9 @@ main {
   bottom: 0;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  background: Canvas;
-  border-top: 1px solid GrayText;
+  background: #1a1a19;
+  border-top: 1px solid #33332f;
+  padding-bottom: env(safe-area-inset-bottom);
 }
 .tabs button {
   padding: 0.75rem 0;
