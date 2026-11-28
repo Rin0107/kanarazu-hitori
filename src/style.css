@@ -64,3 +64,11 @@ main {
 .post input[type="radio"] {
   width: auto;
 }
+/* 出す絵の下見: 小さな額 (金色の枠) */
+.preview {
+  display: block;
+  width: 100%;
+  max-width: 240px;
+  height: auto;
+  border: 6px solid #c9b48a;
+}

@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { ApiError, api, type NewWork } from "./client";
 import type { TabProps } from "./Home";
 import { findPersonalInfo } from "./pii";
+import { shrinkPhoto } from "./shrink";
 
 type Kind = "image" | "text" | "url";
 const KINDS: { value: Kind; label: string }[] = [
@@ -27,10 +28,23 @@ export function PostForm({ setTab }: TabProps) {
   const [url, setUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // 端末で縮めた絵 (base64)。元のファイルは持たない・送らない
+  const [photo, setPhoto] = useState<string | null>(null);
 
-  const body = kind === "text" ? text : kind === "url" ? url : "";
-  // 絵は次の task。いまは押せない
-  const ready = kind !== "image" && title.trim() !== "" && body.trim() !== "";
+  const body = kind === "text" ? text : kind === "url" ? url : (photo ?? "");
+  const ready = title.trim() !== "" && body.trim() !== "";
+
+  async function pick(file: File | undefined) {
+    setPhoto(null);
+    setError(null);
+    if (!file) return;
+    const b64 = await shrinkPhoto(file).catch(() => null);
+    if (b64 === null) {
+      setError("絵が大きすぎて縮められません");
+      return;
+    }
+    setPhoto(b64);
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -44,6 +58,8 @@ export function PostForm({ setTab }: TabProps) {
         return;
       }
       work = { kind: "url", title: t, url: u };
+    } else if (kind === "image") {
+      work = { kind: "image", title: t, photo: body };
     } else {
       work = { kind: "text", title: t, text: text.trim() };
     }
@@ -59,6 +75,7 @@ export function PostForm({ setTab }: TabProps) {
       setTitle("");
       setText("");
       setUrl("");
+      setPhoto(null);
       setTab("自分の作品");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "出せませんでした。もう一度ためしてください");
@@ -88,6 +105,23 @@ export function PostForm({ setTab }: TabProps) {
           ))}
         </fieldset>
         <input aria-label="題" maxLength={20} value={title} onChange={(e) => setTitle(e.target.value)} />
+        {kind === "image" && (
+          <>
+            <input
+              type="file"
+              aria-label="絵"
+              accept="image/*"
+              onChange={(e) => void pick(e.currentTarget.files?.[0])}
+            />
+            {photo !== null && (
+              <img
+                className="preview"
+                alt="出す絵"
+                src={`data:${photo.startsWith("UklGR") ? "image/webp" : "image/jpeg"};base64,${photo}`}
+              />
+            )}
+          </>
+        )}
         {kind === "text" && (
           <textarea
             aria-label="文章"
