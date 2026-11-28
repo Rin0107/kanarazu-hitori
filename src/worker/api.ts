@@ -2,6 +2,8 @@
 // 決まり: D1 には直接触れない (src/worker/db.ts の Store だけを使う。scripts/db-guard.mjs)。入力は全部 zod で検査し、大きさの上限をかける。
 // 利用者 ID は index.ts がセッションから決めて渡す。クライアントから受け取らない。
 import { z } from "zod";
+import { findPersonalInfo } from "../pii";
+import { TERMS_VERSION } from "../terms";
 import { LIMITS, type Store } from "./db";
 import { checkPhoto } from "./photo";
 import { randomId } from "./session";
@@ -50,6 +52,51 @@ export function json(body: unknown, status = 200): Response {
 
 const notFound = () => json({ error: "見つからない" }, 404);
 const bad = (error: string) => json({ error }, 400);
+/** 規約の今の版に同意していないときの応答 (同意が要る道で使う)。 */
+export const notAgreed = () => json({ error: "規約に同意していない" }, 403);
+
+export const AgreeInput = z.object({ version: z.literal(TERMS_VERSION) });
+
+export const MAX_TITLE_CHARS = 20;
+export const MAX_TEXT_CHARS = 400;
+export const MAX_URL_CHARS = 300;
+export const MAX_WORKS = 20;
+export const POSTS_PER_DAY = 5;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const NewWork = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("text"), title: z.string().max(200), text: z.string().max(4000) }),
+  z.object({ kind: z.literal("url"), title: z.string().max(200), url: z.string().max(2000) }),
+  z.object({
+    kind: z.literal("image"),
+    title: z.string().max(200),
+    photo: z
+      .string()
+      .max(MAX_PHOTO_BASE64)
+      .regex(/^[A-Za-z0-9+/]+={0,2}$/),
+  }),
+]);
+
+/** 字数 (サロゲートペアも 1 字)。 */
+const chars = (s: string) => [...s].length;
+
+/** 制御文字 (U+0000〜U+001F・U+007F) があるか。allowNewline なら \n だけ許す。 */
+function hasControl(s: string, allowNewline: boolean): boolean {
+  for (const ch of s) {
+    const c = ch.codePointAt(0) as number;
+    if (c === 0x7f || (c < 0x20 && !(allowNewline && c === 0x0a))) return true;
+  }
+  return false;
+}
+
+function isHttpsUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && u.hostname !== "";
+  } catch {
+    return false;
+  }
+}
 
 /** JSON の本文を、大きさの上限つきで読む。形が違えば null。 */
 export async function readJson(req: Request): Promise<unknown> {
@@ -87,9 +134,61 @@ type Handler = (c: Ctx) => Promise<Response>;
 
 export const DEFAULT_OUTFITS = 60;
 
+/** 規約の今の版に同意しているか。 */
+export async function agreed(c: Ctx): Promise<boolean> {
+  return (await c.store.getProfile(c.userId))?.agreedVersion === TERMS_VERSION;
+}
+
 /** 機能はここに足す。ハンドラーは Store の関数を呼ぶだけ (利用者 ID は c.userId)。 */
 export const ROUTES = new Map<string, Handler>(
   Object.entries({
+    "GET profile": async (c) => {
+      const p = await c.store.ensureProfile(c.userId, c.now);
+      return json({ agreedVersion: p.agreedVersion, termsVersion: TERMS_VERSION, nickname: p.nickname });
+    },
+    "POST agree": async (c) => {
+      const p = AgreeInput.safeParse(await readJson(c.req));
+      if (!p.success) return bad("版が違う");
+      await c.store.ensureProfile(c.userId, c.now);
+      await c.store.agree(c.userId, p.data.version);
+      return json({ ok: true });
+    },
+    "POST works": async (c) => {
+      const p = NewWork.safeParse(await readJson(c.req));
+      if (!p.success) return bad("形が違う");
+      if (!(await agreed(c))) return notAgreed();
+      const w = p.data;
+      // 画像の作品は次の task
+      if (w.kind === "image") return bad("形が違う");
+      const title = w.title.trim();
+      const text = w.kind === "text" ? w.text.trim() : null;
+      if (title === "" || text === "") return bad("形が違う");
+      if (chars(title) > MAX_TITLE_CHARS) return bad(`題は ${MAX_TITLE_CHARS} 字まで`);
+      if (text !== null && chars(text) > MAX_TEXT_CHARS) return bad(`文章は ${MAX_TEXT_CHARS} 字まで`);
+      if (hasControl(title, false) || (text !== null && hasControl(text, true)))
+        return bad("使えない文字がある");
+      const url = w.kind === "url" ? w.url : null;
+      if (url !== null) {
+        if (chars(url) > MAX_URL_CHARS) return bad(`URL は ${MAX_URL_CHARS} 字まで`);
+        if (!isHttpsUrl(url)) return bad("URL は https:// で始まるものだけ");
+      }
+      // URL の欄は見ない (題と文章だけ)
+      for (const s of [title, text]) {
+        const kind = s === null ? null : findPersonalInfo(s);
+        if (kind !== null) return bad(`個人が分かることは書けません (${kind})`);
+      }
+      if ((await c.store.countWorks(c.userId)) >= MAX_WORKS) return bad(`作品は ${MAX_WORKS} 点まで`);
+      if ((await c.store.countActions(c.userId, "post", c.now - DAY_MS + 1)) >= POSTS_PER_DAY)
+        return json({ error: "少し待ってください" }, 429);
+      await c.store.recordAction(c.userId, "post", c.now);
+      const id = randomId(16);
+      await c.store.addWork(
+        c.userId,
+        { id, kind: w.kind, title, text, url, photo: null, photoType: null },
+        c.now,
+      );
+      return json({ id }, 201);
+    },
     "GET clothes": async (c) => json({ clothes: await c.store.listClothes(c.userId) }),
     "POST clothes": async (c) => {
       const p = NewClothingInput.safeParse(await readJson(c.req));
