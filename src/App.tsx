@@ -30,21 +30,34 @@ export function App() {
 function SignedIn({ onOut }: { onOut: () => void }) {
   const [terms, setTerms] = useState<{ agreed: boolean; version: number } | null>(null);
   const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     api.profile().then(
       (p) => setTerms({ agreed: p.agreedVersion >= p.termsVersion, version: p.termsVersion }),
       (e: unknown) => (e instanceof ApiError && e.status === 401 ? onOut() : setError(message(e))),
     );
-  }, [onOut]);
+  }, [onOut, attempt]);
   if (error)
     return (
       <main>
         <p role="alert">{error}</p>
+        <button
+          type="button"
+          onClick={() => {
+            setError("");
+            setAttempt((n) => n + 1);
+          }}
+        >
+          もう一度読み込む
+        </button>
+        <button type="button" onClick={onOut}>
+          はじめの画面に戻る
+        </button>
       </main>
     );
   if (terms === null) return <main aria-busy="true" />;
   return terms.agreed ? (
-    <Home />
+    <Home onOut={onOut} />
   ) : (
     <Agree version={terms.version} onAgreed={() => setTerms({ ...terms, agreed: true })} />
   );

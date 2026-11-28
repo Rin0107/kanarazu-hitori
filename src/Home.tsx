@@ -1,5 +1,6 @@
 // 同意したあとの画面。下のタブで「届いた」「出す」「自分の作品」を切り替える (案 B「展示室」)。
 import { useState } from "react";
+import { api } from "./client";
 
 export const TABS = ["届いた", "出す", "自分の作品"] as const;
 export type Tab = (typeof TABS)[number];
@@ -15,11 +16,27 @@ function Panel({ tab }: TabProps) {
   return <section aria-label={tab} />;
 }
 
-export function Home() {
+export function Home({ onOut }: { onOut: () => void }) {
   const [tab, setTab] = useState<Tab>("届いた");
   return (
     <main>
       <Panel key={tab} tab={tab} setTab={setTab} />
+      {/* ログアウトとアカウントの削除は、設定の画面 (後の task) ができるまでここに置く。
+          服の書き出し (/api/export) は服の画面と一緒に外した (サーバーの片付けは別の task) */}
+      <footer>
+        <button type="button" onClick={() => api.logout().then(onOut, onOut)}>
+          ログアウト
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (confirm("アカウントと全データを消します。よろしいですか?"))
+              api.deleteAccount().then(onOut, onOut);
+          }}
+        >
+          アカウントと全データを消す
+        </button>
+      </footer>
       <nav aria-label="画面" className="tabs">
         {TABS.map((t) => (
           <button
