@@ -201,7 +201,9 @@ export const ROUTES = new Map<string, Handler>(
       const p = await c.store.workPhoto(c.userId, c.id);
       return p === null
         ? notFound()
-        : new Response(p.photo, { headers: { "Content-Type": p.photoType, "Cache-Control": "private, no-store" } });
+        : new Response(p.photo, {
+            headers: { "Content-Type": p.photoType, "Cache-Control": "private, no-store" },
+          });
     },
     "GET clothes": async (c) => json({ clothes: await c.store.listClothes(c.userId) }),
     "POST clothes": async (c) => {

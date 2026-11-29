@@ -29,25 +29,25 @@
 
 ## API
 
-| 方法         | 道                           | 中身                                                                                     |
-| ------------ | ---------------------------- | ---------------------------------------------------------------------------------------- |
-| POST         | `/api/auth/register/options` | `{displayName?}` → `{challengeId, options}`                                              |
-| POST         | `/api/auth/register/verify`  | `{challengeId, response}` → Cookie                                                       |
-| POST         | `/api/auth/login/options`    | → `{challengeId, options}`                                                               |
-| POST         | `/api/auth/login/verify`     | `{challengeId, response}` → Cookie                                                       |
-| POST         | `/api/auth/logout`           | Cookie を消す                                                                            |
-| GET          | `/api/me`                    | `{signedIn: true}` か 401                                                                |
-| DELETE       | `/api/account`               | アカウントと全データを消す                                                               |
-| GET          | `/api/profile`               | なければ作る → `{agreedVersion, termsVersion, nickname}` (利用者 ID は出さない)          |
-| POST         | `/api/agree`                 | `{version}` (今の版だけ。違えば 400) → `{ok: true}`                                      |
-| POST | `/api/works` | `{kind: "text", title, text}` か `{kind: "url", title, url}` か `{kind: "image", title, photo(base64)}` → 201 `{id}` (検査の順は下) |
-| GET | `/api/works/:id/photo` | 絵の作品の写真 (作者と、その作品が届いた人だけ。no-store) |
-| GET/POST     | `/api/clothes`               | 一覧 (写真なし) / `{kind, warmth, label, photo(base64)}`                                 |
-| GET          | `/api/clothes/:id/photo`     | 写真 (本人だけ、no-store)                                                                |
-| PATCH/DELETE | `/api/clothes/:id`           | `{kind?, warmth?, label?}` / 消す                                                        |
-| GET/POST     | `/api/outfits`               | `?limit=` / `{wornOn, itemIds, tempMax, tempMin, humidity, precip}`                      |
-| DELETE       | `/api/outfits/:id`           | 消す                                                                                     |
-| GET          | `/api/export`                | 服 (写真つき) とコーデの JSON                                                            |
+| 方法         | 道                           | 中身                                                                                                                                |
+| ------------ | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| POST         | `/api/auth/register/options` | `{displayName?}` → `{challengeId, options}`                                                                                         |
+| POST         | `/api/auth/register/verify`  | `{challengeId, response}` → Cookie                                                                                                  |
+| POST         | `/api/auth/login/options`    | → `{challengeId, options}`                                                                                                          |
+| POST         | `/api/auth/login/verify`     | `{challengeId, response}` → Cookie                                                                                                  |
+| POST         | `/api/auth/logout`           | Cookie を消す                                                                                                                       |
+| GET          | `/api/me`                    | `{signedIn: true}` か 401                                                                                                           |
+| DELETE       | `/api/account`               | アカウントと全データを消す                                                                                                          |
+| GET          | `/api/profile`               | なければ作る → `{agreedVersion, termsVersion, nickname}` (利用者 ID は出さない)                                                     |
+| POST         | `/api/agree`                 | `{version}` (今の版だけ。違えば 400) → `{ok: true}`                                                                                 |
+| POST         | `/api/works`                 | `{kind: "text", title, text}` か `{kind: "url", title, url}` か `{kind: "image", title, photo(base64)}` → 201 `{id}` (検査の順は下) |
+| GET          | `/api/works/:id/photo`       | 絵の作品の写真 (作者と、その作品が届いた人だけ。no-store)                                                                           |
+| GET/POST     | `/api/clothes`               | 一覧 (写真なし) / `{kind, warmth, label, photo(base64)}`                                                                            |
+| GET          | `/api/clothes/:id/photo`     | 写真 (本人だけ、no-store)                                                                                                           |
+| PATCH/DELETE | `/api/clothes/:id`           | `{kind?, warmth?, label?}` / 消す                                                                                                   |
+| GET/POST     | `/api/outfits`               | `?limit=` / `{wornOn, itemIds, tempMax, tempMin, humidity, precip}`                                                                 |
+| DELETE       | `/api/outfits/:id`           | 消す                                                                                                                                |
+| GET          | `/api/export`                | 服 (写真つき) とコーデの JSON                                                                                                       |
 
 GET 以外は `Origin` が `env.ORIGIN` と同じときだけ。応答は `Cache-Control: private, no-store`。
 
