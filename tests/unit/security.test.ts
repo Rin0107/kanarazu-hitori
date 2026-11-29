@@ -5,13 +5,13 @@ import { harden, SECURITY_HEADERS } from "../../src/worker/security";
 const EXPECTED: Record<string, string> = {
   "Content-Security-Policy":
     "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; " +
-    "connect-src 'self' https://api.open-meteo.com; media-src 'self' blob:; worker-src 'none'; manifest-src 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; " +
+    "connect-src 'self'; media-src 'self' blob:; worker-src 'none'; manifest-src 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; " +
     "base-uri 'none'; form-action 'self'; upgrade-insecure-requests",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
   "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
   "Permissions-Policy":
-    "camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), serial=(), interest-cohort=()",
+    "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), interest-cohort=()",
   "Cross-Origin-Opener-Policy": "same-origin",
   "Cross-Origin-Resource-Policy": "same-origin",
   "X-Frame-Options": "DENY",

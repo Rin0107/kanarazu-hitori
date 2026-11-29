@@ -1,9 +1,7 @@
 {
   "stack": "web-db",
   "idea": "00506-kanarazu-hitori",
-  "egress_allow": [
-    "api.open-meteo.com"
-  ],
+  "egress_allow": [],
   "deny_packages": [
     "@supabase/supabase-js",
     "firebase",

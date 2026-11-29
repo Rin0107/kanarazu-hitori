@@ -1,6 +1,6 @@
 // 守りのヘッダー。すべてのレスポンスに付ける。
 // このファイルは守りの部分 (wakuwaku guard で書き換え禁止)。緩めたいときはユーザーに頼む。
-// web との違い: 天気 (api.open-meteo.com) へ通信してよい。Set-Cookie はセッション (src/worker/session.ts) が付けたものだけ残す。
+// web との違い: Set-Cookie はセッション (src/worker/session.ts) が付けたものだけ残す。
 
 const CSP = [
   "default-src 'self'",
@@ -8,7 +8,7 @@ const CSP = [
   "style-src 'self'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
-  "connect-src 'self' https://api.open-meteo.com",
+  "connect-src 'self'",
   "media-src 'self' blob:",
   "worker-src 'none'",
   "manifest-src 'self'",
@@ -26,7 +26,7 @@ export const SECURITY_HEADERS: Record<string, string> = {
   "Referrer-Policy": "no-referrer",
   "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
   "Permissions-Policy":
-    "camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), serial=(), interest-cohort=()",
+    "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), interest-cohort=()",
   "Cross-Origin-Opener-Policy": "same-origin",
   "Cross-Origin-Resource-Policy": "same-origin",
   "X-Frame-Options": "DENY",
