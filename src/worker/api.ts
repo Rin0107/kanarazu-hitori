@@ -158,8 +158,6 @@ export const ROUTES = new Map<string, Handler>(
       if (!p.success) return bad("形が違う");
       if (!(await agreed(c))) return notAgreed();
       const w = p.data;
-      // 画像の作品は次の task
-      if (w.kind === "image") return bad("形が違う");
       const title = w.title.trim();
       const text = w.kind === "text" ? w.text.trim() : null;
       if (title === "" || text === "") return bad("形が違う");
@@ -177,6 +175,14 @@ export const ROUTES = new Map<string, Handler>(
         const kind = s === null ? null : findPersonalInfo(s);
         if (kind !== null) return bad(`個人が分かることは書けません (${kind})`);
       }
+      // 絵は端末で縮めたもの。形と大きさをサーバーでも確かめる (src/worker/photo.ts)
+      let image: { photo: Uint8Array; photoType: string } | null = null;
+      if (w.kind === "image") {
+        const photo = fromBase64(w.photo);
+        const check = checkPhoto(photo);
+        if (!check.ok) return bad(check.reason);
+        image = { photo, photoType: check.type };
+      }
       if ((await c.store.countWorks(c.userId)) >= MAX_WORKS) return bad(`作品は ${MAX_WORKS} 点まで`);
       if ((await c.store.countActions(c.userId, "post", c.now - DAY_MS + 1)) >= POSTS_PER_DAY)
         return json({ error: "少し待ってください" }, 429);
@@ -184,10 +190,20 @@ export const ROUTES = new Map<string, Handler>(
       const id = randomId(16);
       await c.store.addWork(
         c.userId,
-        { id, kind: w.kind, title, text, url, photo: null, photoType: null },
+        image === null
+          ? { id, kind: w.kind, title, text, url, photo: null, photoType: null }
+          : { id, kind: "image", title, text: null, url: null, ...image },
         c.now,
       );
       return json({ id }, 201);
+    },
+    "GET works/:id/photo": async (c) => {
+      const p = await c.store.workPhoto(c.userId, c.id);
+      return p === null
+        ? notFound()
+        : new Response(p.photo, {
+            headers: { "Content-Type": p.photoType, "Cache-Control": "private, no-store" },
+          });
     },
     "GET clothes": async (c) => json({ clothes: await c.store.listClothes(c.userId) }),
     "POST clothes": async (c) => {
