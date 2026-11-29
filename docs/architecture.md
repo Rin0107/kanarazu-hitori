@@ -40,7 +40,8 @@
 | DELETE       | `/api/account`               | アカウントと全データを消す                                                               |
 | GET          | `/api/profile`               | なければ作る → `{agreedVersion, termsVersion, nickname}` (利用者 ID は出さない)          |
 | POST         | `/api/agree`                 | `{version}` (今の版だけ。違えば 400) → `{ok: true}`                                      |
-| POST         | `/api/works`                 | `{kind: "text", title, text}` か `{kind: "url", title, url}` → 201 `{id}` (検査の順は下) |
+| POST | `/api/works` | `{kind: "text", title, text}` か `{kind: "url", title, url}` か `{kind: "image", title, photo(base64)}` → 201 `{id}` (検査の順は下) |
+| GET | `/api/works/:id/photo` | 絵の作品の写真 (作者と、その作品が届いた人だけ。no-store) |
 | GET/POST     | `/api/clothes`               | 一覧 (写真なし) / `{kind, warmth, label, photo(base64)}`                                 |
 | GET          | `/api/clothes/:id/photo`     | 写真 (本人だけ、no-store)                                                                |
 | PATCH/DELETE | `/api/clothes/:id`           | `{kind?, warmth?, label?}` / 消す                                                        |
@@ -52,14 +53,15 @@ GET 以外は `Origin` が `env.ORIGIN` と同じときだけ。応答は `Cache
 
 `POST /api/works` の検査の順 (どれかで止まれば保存しない):
 
-1. 形 (zod の discriminatedUnion。kind は text / url。image は次の版) → 400 「形が違う」
+1. 形 (zod の discriminatedUnion。kind は text / url / image) → 400 「形が違う」
 2. 規約の今の版に同意しているか → 403
 3. 題を trim、文章の前後の空白を trim (中の改行は残す)。空なら 400 「形が違う」
 4. 題は 20 字・文章は 400 字まで (字数は `[...s].length`)
 5. 制御文字 (文章は改行 `\n` だけ許す) → 400 「使えない文字がある」
 6. URL は 300 字まで、`https:` でホストがあるものだけ
 7. 題・文章の順に `findPersonalInfo` (`src/pii.ts`)。見つかれば 400 「個人が分かることは書けません (種類)」。URL の欄は見ない
-8. 持てる作品は 20 点まで (400)、24 時間に 5 点まで (429。`actions` の "post" で数える)
+8. image のときだけ、写真を `checkPhoto` (`src/worker/photo.ts`) で検査。通らなければ 400 (その理由)。image では text も url も null
+9. 持てる作品は 20 点まで (400)、24 時間に 5 点まで (429。`actions` の "post" で数える)
 
 ## 仕様との対応
 
