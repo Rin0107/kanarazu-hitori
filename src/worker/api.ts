@@ -4,7 +4,7 @@
 import { z } from "zod";
 import { findPersonalInfo } from "../pii";
 import { TERMS_VERSION } from "../terms";
-import { LIMITS, type Store } from "./db";
+import { EMOJIS, LIMITS, type Store } from "./db";
 import { checkPhoto } from "./photo";
 import { randomId } from "./session";
 
@@ -63,6 +63,11 @@ export const MAX_URL_CHARS = 300;
 export const MAX_WORKS = 20;
 export const POSTS_PER_DAY = 5;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+export const REACTS_PER_HOUR = 300;
+
+/** 届いた作品に返す絵文字 (4 つのどれか 1 つだけ)。 */
+const ReactInput = z.strictObject({ emoji: z.enum(EMOJIS) });
 
 const NewWork = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("text"), title: z.string().max(200), text: z.string().max(4000) }),
@@ -204,6 +209,20 @@ export const ROUTES = new Map<string, Handler>(
         : new Response(p.photo, {
             headers: { "Content-Type": p.photoType, "Cache-Control": "private, no-store" },
           });
+    },
+    "GET gallery": async (c) => {
+      if (!(await agreed(c))) return notAgreed();
+      return json({ work: await c.store.next(c.userId, c.now) });
+    },
+    "POST gallery/:id/react": async (c) => {
+      const p = ReactInput.safeParse(await readJson(c.req));
+      if (!p.success) return bad("形が違う");
+      if (!(await agreed(c))) return notAgreed();
+      if ((await c.store.countActions(c.userId, "react", c.now - HOUR_MS)) >= REACTS_PER_HOUR)
+        return json({ error: "少し待ってください" }, 429);
+      if (!(await c.store.react(c.userId, c.id, p.data.emoji, c.now))) return notFound();
+      await c.store.recordAction(c.userId, "react", c.now);
+      return json({ ok: true });
     },
     "GET clothes": async (c) => json({ clothes: await c.store.listClothes(c.userId) }),
     "POST clothes": async (c) => {

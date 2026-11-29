@@ -42,6 +42,8 @@
 | POST         | `/api/agree`                 | `{version}` (今の版だけ。違えば 400) → `{ok: true}`                                                                                 |
 | POST         | `/api/works`                 | `{kind: "text", title, text}` か `{kind: "url", title, url}` か `{kind: "image", title, photo(base64)}` → 201 `{id}` (検査の順は下) |
 | GET          | `/api/works/:id/photo`       | 絵の作品の写真 (作者と、その作品が届いた人だけ。no-store)                                                                           |
+| GET          | `/api/gallery`               | 同意していれば、届いた作品を 1 つ → `{work}` (なければ null。作者の利用者 ID は出さない)                                            |
+| POST         | `/api/gallery/:id/react`     | `{emoji}` (👏 ✨ 💛 🌱 のどれか 1 つ) → `{ok: true}`。届いていなければ 404、1 時間に 300 回まで (429)                               |
 | GET/POST     | `/api/clothes`               | 一覧 (写真なし) / `{kind, warmth, label, photo(base64)}`                                                                            |
 | GET          | `/api/clothes/:id/photo`     | 写真 (本人だけ、no-store)                                                                                                           |
 | PATCH/DELETE | `/api/clothes/:id`           | `{kind?, warmth?, label?}` / 消す                                                                                                   |
@@ -62,6 +64,11 @@ GET 以外は `Origin` が `env.ORIGIN` と同じときだけ。応答は `Cache
 7. 題・文章の順に `findPersonalInfo` (`src/pii.ts`)。見つかれば 400 「個人が分かることは書けません (種類)」。URL の欄は見ない
 8. image のときだけ、写真を `checkPhoto` (`src/worker/photo.ts`) で検査。通らなければ 400 (その理由)。image では text も url も null
 9. 持てる作品は 20 点まで (400)、24 時間に 5 点まで (429。`actions` の "post" で数える)
+
+## 届ける順番
+
+`GET /api/gallery` は、返していない届け先があればその作品を、なければ新しく 1 つ選んで届ける (`Store.next`)。
+選ぶ順は「返した数 − 届いた数」が大きい作者が先。同じなら届いた数が少ない作品、それも同じなら古い作品が先。
 
 ## 仕様との対応
 
