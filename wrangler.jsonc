@@ -1,0 +1,31 @@
+{
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "./public",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": true
+  },
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_id": "5a6e00fd-b977-4610-870b-f35c63d6ba3a",
+      "database_name": "kanarazu-hitori",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "main": "worker.js",
+  "name": "kanarazu-hitori",
+  "no_bundle": true,
+  "observability": {
+    "enabled": false
+  },
+  "preview_urls": false,
+  "vars": {
+    "ORIGIN": "https://kanarazu-hitori.wakuwaku-factory.workers.dev"
+  },
+  "workers_dev": true
+}
