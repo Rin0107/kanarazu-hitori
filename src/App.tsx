@@ -4,7 +4,7 @@ import { Agree } from "./Agree";
 import { api, ApiError } from "./client";
 import { Home } from "./Home";
 import { LegalDialog, type LegalKind } from "./Legal";
-import { login, register } from "./passkey";
+import { finishGoogle, startGoogle } from "./google";
 
 function message(e: unknown): string {
   return e instanceof Error ? e.message : "失敗した";
@@ -12,18 +12,21 @@ function message(e: unknown): string {
 
 export function App() {
   const [state, setState] = useState<"loading" | "out" | "in">("loading");
+  const [loginError, setLoginError] = useState("");
   useEffect(() => {
-    api.me().then(
-      () => setState("in"),
-      () => setState("out"),
-    );
+    const check = () =>
+      api.me().then(
+        () => setState("in"),
+        () => setState("out"),
+      );
+    // Google から戻ったところなら、先にログインを済ませる
+    finishGoogle().then(check, (e: unknown) => {
+      setLoginError(message(e));
+      void check();
+    });
   }, []);
   if (state === "loading") return <main aria-busy="true" />;
-  return state === "in" ? (
-    <SignedIn onOut={() => setState("out")} />
-  ) : (
-    <Welcome onIn={() => setState("in")} />
-  );
+  return state === "in" ? <SignedIn onOut={() => setState("out")} /> : <Welcome initialError={loginError} />;
 }
 
 /** ログインしたあと。同意した版が今の版より古ければ、同意の画面を出す。 */
@@ -63,25 +66,27 @@ function SignedIn({ onOut }: { onOut: () => void }) {
   );
 }
 
-function Welcome({ onIn }: { onIn: () => void }) {
-  const [error, setError] = useState("");
+function Welcome({ initialError }: { initialError: string }) {
+  const [error, setError] = useState(initialError);
+  const [busy, setBusy] = useState(false);
   const [legal, setLegal] = useState<LegalKind | null>(null);
-  const run = (f: () => Promise<void>) => () => {
+  const google = () => {
     setError("");
-    f().then(onIn, (e: unknown) => setError(message(e)));
+    setBusy(true);
+    startGoogle().catch((e: unknown) => {
+      setError(message(e));
+      setBusy(false);
+    });
   };
   return (
     <main>
       <h1>{"kanarazu-hitori"}</h1>
       {/* prettier-ignore */}
-      <p data-testid="goal">{"規約に同意してパスキーで始め、届いた誰かの作品を展示室で 1 点見て絵文字を 1 つ返すと、自分の作品が 1 人に回る。自分の作品ごとに何人に届いたかと絵文字の数が見える。個人が分かることは端末とサーバーの両方で止める"}</p>
-      <p>ログインはパスキーだけ。パスワードもメールアドレスも要りません。</p>
-      {/* パスキーに名前を付けさせない (持ち主の指定、2026-11-26)。端末の一覧にはアプリの名前で出る */}
-      <button type="button" onClick={run(() => register("kanarazu-hitori"))}>
-        はじめる
-      </button>
-      <button type="button" onClick={run(login)}>
-        パスキーでログイン
+      <p data-testid="goal">{"規約に同意して Google で始め、届いた誰かの作品を展示室で 1 点見て絵文字を 1 つ返すと、自分の作品が 1 人に回る。自分の作品ごとに何人に届いたかと絵文字の数が見える。個人が分かることは端末とサーバーの両方で止める"}</p>
+      <p>ログインは Google だけ。パスワードはなく、メールアドレスも名前も受け取りません。</p>
+      {/* ログインは Google だけ (持ち主の決定 2026-12-09)。はじめての人も前からの人も同じボタン */}
+      <button type="button" disabled={busy} onClick={google}>
+        Google ではじめる
       </button>
       {error && <p role="alert">{error}</p>}
       <p>

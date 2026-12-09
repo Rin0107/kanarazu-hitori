@@ -17,13 +17,15 @@
   - `index.ts` — 入口。`/api/` の外は静的ファイル (`ASSETS`)。`/api/` は Origin の検査 → ログイン → セッションから利用者 ID → `api.ts`
   - `api.ts` — 利用者の API (機能を足す場所)。`Store` の関数だけを呼ぶ
   - `db.ts` (守り) — D1 に触れる唯一の場所。全部 userId で絞る。件数の上限 (`LIMITS`)
-  - `auth.ts` (守り) — パスキーの登録とログイン (@simplewebauthn/server)。問題は D1 に 5 分
+  - `google.ts` — Google のログイン (OpenID Connect の id_token を Google の公開鍵で確かめる。scope は openid だけ。client secret なし)。state と nonce は D1 に 5 分
+  - `google-client.ts` — Google の OAuth クライアント ID (公開してよい値)
+  - `auth.ts` (守り、もう呼ばない) — パスキーの名残。人が消す
   - `session.ts` (守り) — `__Host-sid` Cookie と、D1 の指紋 (SHA-256)
   - `photo.ts` (守り) — 写真の検査 (WebP/JPEG・300KB・Exif/XMP/IPTC なし)
   - `security.ts` (守り) — 守りのヘッダー
 - 画面 (`src/`)
   - 決まり (純粋な関数): `recommend.ts`・`weather.ts`・`shrink.ts` の `fitSize`/`encodeSmall`
-  - 通信: `client.ts` (zod で答えを検査)・`passkey.ts` (@simplewebauthn/browser)
+  - 通信: `client.ts` (zod で答えを検査)・`google.ts` (Google の画面へ移る・戻った id_token をサーバーへ渡す)
   - 端末の保存: `storage.ts` (選んだ市だけ)
   - UI: `App.tsx`
 
@@ -86,3 +88,4 @@ Cloudflare で動くのは版固定の wrangler だけ (工場の書いたコー
 
 - 2026-11-15 ログインはパスキーだけ (Google 認証は OAuth の secret とメールが付くのでやめた)。持ち主の決定
 - 2026-11-15 服は写真で登録 (持ち主の指定)。R2 は無料でもカードが要るので、D1 に 1 枚 300KB まで
+- 2026-12-09 ログインは Google だけ (パスキーはやめる)。持ち主の決定「きせかえもほかも、ぱすきーじゃなくてGoogleろぐいんだけ、にして」。秘密の値を持たないよう、id_token を公開鍵で確かめる形 (client secret なし)・scope は openid だけ・sub は指紋だけ

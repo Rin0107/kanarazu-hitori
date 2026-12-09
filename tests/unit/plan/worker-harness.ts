@@ -1,8 +1,10 @@
 // 計画 v0.1 の受け入れテストが使う、Worker を通しで呼ぶ道具 (wk が sha256 で固定する。変えない)
-// 使う側のテストは、先頭で @simplewebauthn/server を vi.mock してから、これを import する (worker.test.ts と同じ形)。
+// 2026-12-09 持ち主の決定でログインは Google だけ。signUp は Google の id_token (テストの鍵で署名) で入る。
+// 使う側のテストに残る @simplewebauthn/server の vi.mock は、もう何にも効かない (Sw は形だけ受け取る)。
 import type { Mock } from "vitest";
 import { route, type Env } from "../../../src/worker/index";
 import { fakeEnv } from "../fake-d1";
+import { CLIENT_ID, JWK, mint } from "../google-key";
 
 export const ORIGIN = "https://kanarazu.example.workers.dev";
 export const NOW = 1_800_000_000_000;
@@ -25,19 +27,12 @@ export function world(sw: Sw) {
   const env: Env = {
     ...f.env,
     ORIGIN,
+    GOOGLE_CLIENT_ID: CLIENT_ID,
     ASSETS: { fetch: async () => new Response("asset") } as unknown as Fetcher,
   };
+  void sw;
   let n = 0;
-  sw.verifyRegistrationResponse.mockImplementation(async () => ({
-    verified: true,
-    registrationInfo: {
-      credential: { id: `cred-${++n}`, publicKey: new Uint8Array([1]), counter: 0, transports: [] },
-    },
-  }));
-  sw.verifyAuthenticationResponse.mockResolvedValue({
-    verified: true,
-    authenticationInfo: { newCounter: 1 },
-  });
+  const certs = async () => [JWK];
 
   async function call(method: string, path: string, o: Opts = {}) {
     const headers: Record<string, string> = { Origin: ORIGIN };
@@ -48,7 +43,7 @@ export function world(sw: Sw) {
       headers,
       body: o.body === undefined ? undefined : JSON.stringify(o.body),
     });
-    const res = await route(req, env, o.now ?? NOW);
+    const res = await route(req, env, o.now ?? NOW, certs);
     const text = await res.text();
     return {
       status: res.status,
@@ -59,13 +54,15 @@ export function world(sw: Sw) {
 
   /** 登録してログインした Cookie を返す (まだ規約に同意していない)。 */
   async function signUp(): Promise<string> {
-    const o = await call("POST", "auth/register/options", { body: {} });
-    const req = new Request(`${ORIGIN}/api/auth/register/verify`, {
+    const o = await call("POST", "auth/google/start");
+    const q = new URL(o.body.url as string).searchParams;
+    const idToken = await mint({ sub: `sub-${++n}`, nonce: q.get("nonce") }, {}, NOW);
+    const req = new Request(`${ORIGIN}/api/auth/google/finish`, {
       method: "POST",
       headers: { Origin: ORIGIN, "Content-Type": "application/json" },
-      body: JSON.stringify({ challengeId: o.body.challengeId, response: { id: "x" } }),
+      body: JSON.stringify({ state: q.get("state"), idToken }),
     });
-    const res = await route(req, env, NOW);
+    const res = await route(req, env, NOW, certs);
     return (res.headers.get("Set-Cookie") as string).split(";")[0] as string;
   }
 

@@ -1,9 +1,10 @@
 // 「自分の作品」の画面。作品ごとに「N人に届いた」と、1 以上の絵文字の数だけを出す。
 // 誰が返したかは出さない (サーバーも数しか返さない)。タブを開くたびに読み直す。
 // 作品はいつでも消せる (確かめてから。消したら届いた絵文字も消える)。
-// 下に設定 (パスキー・規約・ポリシー・お問い合わせ・ログアウト・アカウントを削除)。言葉は決まった名前だけ。
+// 下に設定 (ログイン (Google)・規約・ポリシー・お問い合わせ・ログアウト・アカウントを削除)。言葉は決まった名前だけ。
 import { useEffect, useState } from "react";
 import { ApiError, EMOJIS, api, workPhotoUrl, type MyWork } from "./client";
+import { startGoogle } from "./google";
 import type { TabProps } from "./Home";
 import { LegalDialog, type LegalKind } from "./Legal";
 
@@ -52,6 +53,15 @@ function Settings({ onOut }: { onOut: () => void }) {
   const [open, setOpen] = useState<LegalKind | "contact" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const close = () => setOpen(null);
+  // パスキーのころの人だけ「Google をつなぐ」(ログインは Google だけ、2026-12-09)。読めなければ出さない
+  const [linked, setLinked] = useState(true);
+  useEffect(() => {
+    api.googleLinked().then(setLinked, () => setLinked(true));
+  }, []);
+  const link = () => {
+    setError(null);
+    startGoogle().catch((e: unknown) => setError(message(e, "Google の画面へ移れませんでした")));
+  };
   // 消せなかったら、消えたように見せない (はじめの画面へ移らず、理由を出す)
   const deleteAccount = () => {
     if (!confirm("アカウントと、出した作品・届いた絵文字を全部消しますか?")) return;
@@ -66,10 +76,16 @@ function Settings({ onOut }: { onOut: () => void }) {
     <>
       {error && <p role="alert">{error}</p>}
       <div aria-label="設定" className="settings">
-        <div className="set-row">
-          <span>パスキー</span>
-          <span>パスキーでログイン中</span>
-        </div>
+        {linked ? (
+          <div className="set-row">
+            <span>ログイン</span>
+            <span>Google でログイン中</span>
+          </div>
+        ) : (
+          <button type="button" onClick={link}>
+            Google をつなぐ
+          </button>
+        )}
         <button type="button" onClick={() => setOpen("terms")}>
           利用規約
         </button>

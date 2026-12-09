@@ -1,11 +1,8 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-const browser = vi.hoisted(() => ({ startRegistration: vi.fn(), startAuthentication: vi.fn() }));
-vi.mock("@simplewebauthn/browser", () => browser);
-
 import { z } from "zod";
 import { api, ApiError, call } from "../../src/client";
-import { login, register } from "../../src/passkey";
+import { finishGoogle, startGoogle } from "../../src/google";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -105,69 +102,67 @@ describe("api", () => {
   });
 });
 
-describe("passkey", () => {
-  test("登録: options を受け取り、端末で作り、確かめに送る", async () => {
-    const f = stubFetch([200, { challengeId: "c1", options: { challenge: "x" } }], [200, { ok: true }]);
-    browser.startRegistration.mockResolvedValue({ id: "cred" });
-    await register("わたし");
-    expect(browser.startRegistration).toHaveBeenCalledWith({ optionsJSON: { challenge: "x" } });
-    expect(JSON.parse((f.mock.calls[0] as unknown as [string, { body: string }])[1].body)).toEqual({
-      displayName: "わたし",
-    });
-    expect(JSON.parse((f.mock.calls[1] as unknown as [string, { body: string }])[1].body)).toEqual({
-      challengeId: "c1",
-      response: { id: "cred" },
-    });
+describe("google", () => {
+  const loc = (hash: string) => ({ hash, pathname: "/", search: "?a=1" });
+  test("はじめる: サーバーから Google の URL をもらい、そこへ移る", async () => {
+    const f = stubFetch([200, { url: "https://accounts.example/auth?x=1" }]);
+    const go = vi.fn();
+    await startGoogle(go);
+    expect(go).toHaveBeenCalledWith("https://accounts.example/auth?x=1");
+    const [url, init] = f.mock.calls[0] as unknown as [string, { method: string; body?: string }];
+    expect([url, init.method, init.body]).toEqual(["/api/auth/google/start", "POST", undefined]);
   });
-  test("ログイン: options を受け取り、端末で選び、確かめに送る", async () => {
-    const f = stubFetch([200, { challengeId: "c2", options: { challenge: "y" } }], [200, { ok: true }]);
-    browser.startAuthentication.mockResolvedValue({ id: "cred" });
-    await login();
-    expect(browser.startAuthentication).toHaveBeenCalledWith({ optionsJSON: { challenge: "y" } });
-    expect((f.mock.calls[0] as unknown as [string])[0]).toBe("/api/auth/login/options");
-    expect((f.mock.calls[1] as unknown as [string])[0]).toBe("/api/auth/login/verify");
+  test("はじめる: https でない URL・準備ができていなければ移らない", async () => {
+    const go = vi.fn();
+    stubFetch([200, { url: "javascript:alert(1)" }]);
+    await expect(startGoogle(go)).rejects.toThrow();
+    stubFetch([503, { error: "Google のログインの準備ができていない" }]);
+    await expect(startGoogle(go)).rejects.toThrow("Google のログインの準備ができていない");
+    expect(go).not.toHaveBeenCalled();
   });
-  test("送る道・方法・本文 (登録とログイン)", async () => {
-    const f = stubFetch(
-      [200, { challengeId: "c1", options: { challenge: "x" } }],
-      [200, { ok: true }],
-      [200, { challengeId: "c2", options: { challenge: "y" } }],
-      [200, { ok: true }],
-    );
-    browser.startRegistration.mockResolvedValue({ id: "r" });
-    browser.startAuthentication.mockResolvedValue({ id: "a" });
-    await register("n");
-    await login();
-    const sent = f.mock.calls.map((c) => {
-      const [url, init] = c as unknown as [string, { method: string; body?: string }];
-      return [url, init.method, init.body === undefined ? undefined : JSON.parse(init.body)];
-    });
-    expect(sent).toEqual([
-      ["/api/auth/register/options", "POST", { displayName: "n" }],
-      ["/api/auth/register/verify", "POST", { challengeId: "c1", response: { id: "r" } }],
-      ["/api/auth/login/options", "POST", undefined],
-      ["/api/auth/login/verify", "POST", { challengeId: "c2", response: { id: "a" } }],
+  test("はじめる: 既定は今の画面を Google へ移す", async () => {
+    stubFetch([200, { url: "https://accounts.example/auth" }]);
+    const assign = vi.fn();
+    vi.stubGlobal("window", { location: { assign } });
+    await startGoogle();
+    expect(assign).toHaveBeenCalledWith("https://accounts.example/auth");
+  });
+  test("戻り: id_token と state をサーバーに渡し、URL から消す", async () => {
+    const f = stubFetch([200, { ok: true }]);
+    const hist = { replaceState: vi.fn() };
+    expect(await finishGoogle(loc("#state=s1&id_token=a.b.c"), hist)).toBe(true);
+    expect(hist.replaceState).toHaveBeenCalledWith(null, "", "/?a=1");
+    const [url, init] = f.mock.calls[0] as unknown as [string, { method: string; body: string }];
+    expect([url, init.method, JSON.parse(init.body)]).toEqual([
+      "/api/auth/google/finish",
+      "POST",
+      { state: "s1", idToken: "a.b.c" },
     ]);
   });
-  test("options に問題がない・確かめの答えが ok でなければ止まる", async () => {
-    stubFetch([200, { challengeId: "c", options: {} }]);
-    await expect(login()).rejects.toThrow();
-    expect(browser.startAuthentication).not.toHaveBeenCalled();
-    stubFetch([200, { challengeId: "c", options: { challenge: "y" } }], [200, { ok: false }]);
-    browser.startAuthentication.mockResolvedValue({ id: "a" });
-    await expect(login()).rejects.toThrow();
-    stubFetch([200, { challengeId: "c", options: { challenge: "y" } }], [200, { ok: false }]);
-    browser.startRegistration.mockResolvedValue({ id: "r" });
-    await expect(register("n")).rejects.toThrow();
+  test("戻りでなければ何もしない (既定は今の画面の URL)", async () => {
+    const f = stubFetch();
+    const hist = { replaceState: vi.fn() };
+    expect(await finishGoogle(loc(""), hist)).toBe(false);
+    expect(await finishGoogle(loc("#top"), hist)).toBe(false);
+    vi.stubGlobal("window", { location: loc(""), history: hist });
+    expect(await finishGoogle()).toBe(false);
+    expect(hist.replaceState).not.toHaveBeenCalled();
+    expect(f).not.toHaveBeenCalled();
+  });
+  test("やめた (error)・state がない・確かめられなければ例外。URL からは消す", async () => {
+    const hist = { replaceState: vi.fn() };
+    await expect(finishGoogle(loc("#error=access_denied&state=s"), hist)).rejects.toThrow(
+      "Google でのログインをやめた",
+    );
+    await expect(finishGoogle(loc("#id_token=a.b.c"), hist)).rejects.toThrow("Google でのログインをやめた");
+    stubFetch([401, { error: "Google でのログインを確かめられない" }]);
+    await expect(finishGoogle(loc("#state=s&id_token=a.b.c"), hist)).rejects.toThrow(
+      "Google でのログインを確かめられない",
+    );
+    stubFetch([200, { ok: false }]);
+    await expect(finishGoogle(loc("#state=s&id_token=a.b.c"), hist)).rejects.toThrow();
+    expect(hist.replaceState).toHaveBeenCalledTimes(4);
     stubFetch([200, { ok: false }]);
     await expect(api.logout()).rejects.toThrow();
-  });
-  test("確かめられなければ ApiError", async () => {
-    stubFetch(
-      [200, { challengeId: "c2", options: { challenge: "y" } }],
-      [401, { error: "パスキーを確かめられない" }],
-    );
-    browser.startAuthentication.mockResolvedValue({ id: "cred" });
-    await expect(login()).rejects.toThrow("パスキーを確かめられない");
   });
 });

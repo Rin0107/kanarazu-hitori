@@ -1,13 +1,6 @@
-// Worker の入口と API を、通しで確かめる (D1 はテスト用の SQLite、パスキーの暗号は差し替え)。
-import { beforeEach, describe, expect, test, vi } from "vitest";
-
-const sw = vi.hoisted(() => ({
-  generateRegistrationOptions: vi.fn(async () => ({ challenge: "c" })),
-  generateAuthenticationOptions: vi.fn(async () => ({ challenge: "c" })),
-  verifyRegistrationResponse: vi.fn(),
-  verifyAuthenticationResponse: vi.fn(),
-}));
-vi.mock("@simplewebauthn/server", () => sw);
+// Worker の入口と API を、通しで確かめる (D1 はテスト用の SQLite、Google の公開鍵はテストの鍵に差し替え)。
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { CLIENT_ID, mint, stubGoogleCerts } from "./google-key";
 
 import { MAX_BODY_BYTES, readJson } from "../../src/worker/api";
 import { LIMITS } from "../../src/worker/db";
@@ -25,21 +18,15 @@ beforeEach(() => {
   env = {
     ...f.env,
     ORIGIN,
+    GOOGLE_CLIENT_ID: CLIENT_ID,
     ASSETS: {
       fetch: async (r: Request) => new Response(`asset ${new URL(r.url).pathname}`),
     } as unknown as Fetcher,
   };
-  let n = 0;
-  sw.verifyRegistrationResponse.mockImplementation(async () => ({
-    verified: true,
-    registrationInfo: {
-      credential: { id: `cred-${++n}`, publicKey: new Uint8Array([1]), counter: 0, transports: [] },
-    },
-  }));
-  sw.verifyAuthenticationResponse.mockResolvedValue({
-    verified: true,
-    authenticationInfo: { newCounter: 1 },
-  });
+  stubGoogleCerts();
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 function req(
@@ -68,12 +55,23 @@ async function call(method: string, path: string, opts: Parameters<typeof req>[2
   return { res, body: (await res.json()) as Record<string, unknown> };
 }
 
-/** 登録してログインした Cookie を返す。 */
-async function signUp(): Promise<string> {
-  const o = await call("POST", "/api/auth/register/options", { body: { displayName: "わたし" } });
-  const v = await call("POST", "/api/auth/register/verify", {
-    body: { challengeId: o.body.challengeId, response: { id: "x" } },
+let subs = 0;
+
+/** Google から戻った id_token を渡すところまで。 */
+async function googleIn(sub: string, cookie?: string) {
+  const s = await call("POST", "/api/auth/google/start", cookie === undefined ? {} : { cookie });
+  const q = new URL(s.body.url as string).searchParams;
+  const idToken = await mint({ sub, nonce: q.get("nonce") });
+  return call("POST", "/api/auth/google/finish", {
+    body: { state: q.get("state"), idToken },
+    ...(cookie === undefined ? {} : { cookie }),
   });
+}
+
+/** Google で入った Cookie を返す (sub を変えれば別の人)。 */
+async function signUp(sub = `sub-${++subs}`): Promise<string> {
+  const v = await googleIn(sub);
+  expect(v.body).toEqual({ ok: true });
   return (v.res.headers.get("Set-Cookie") as string).split(";")[0] as string;
 }
 
@@ -91,11 +89,11 @@ describe("入口", () => {
 
   test("GET 以外は Origin が同じときだけ (ないとき・違うときは 403)", async () => {
     for (const origin of [null, "https://evil.example", "http://closet.example.workers.dev"]) {
-      const { res, body } = await call("POST", "/api/auth/login/options", { origin });
+      const { res, body } = await call("POST", "/api/auth/google/start", { origin });
       expect(res.status).toBe(403);
       expect(body).toEqual({ error: "origin が違う" });
     }
-    expect((await call("POST", "/api/auth/login/options")).res.status).toBe(200);
+    expect((await call("POST", "/api/auth/google/start")).res.status).toBe(200);
   });
 
   test("ログインしていなければ 401 で、Cookie を消す", async () => {
@@ -131,61 +129,96 @@ describe("入口", () => {
   });
 });
 
-describe("ログイン", () => {
-  test("登録すると、セッションの Cookie が付き、me が通る。表示名は保存しない", async () => {
-    const cookie = await signUp();
+describe("ログイン (Google だけ)", () => {
+  test("Google で入ると、セッションの Cookie が付き、me が通る。sub はそのまま残さない", async () => {
+    const cookie = await signUp("google-sub-1");
     expect(cookie).toMatch(/^__Host-sid=[A-Za-z0-9_-]{43}$/);
     expect((await call("GET", "/api/me", { cookie })).body).toEqual({ signedIn: true });
-    expect(JSON.stringify(d1.rows("SELECT * FROM users"))).not.toContain("わたし");
-    expect((sw.generateRegistrationOptions.mock.calls as unknown[][])[0]?.[0]).toMatchObject({
-      userName: "わたし",
-    });
+    expect(JSON.stringify(d1.rows("SELECT * FROM google_logins"))).not.toContain("google-sub-1");
+    expect(d1.rows("SELECT * FROM google_logins")).toHaveLength(1);
   });
 
-  test("表示名がなければアプリの名前", async () => {
-    await call("POST", "/api/auth/register/options", { body: {} });
-    expect((sw.generateRegistrationOptions.mock.calls as unknown[][]).at(-1)?.[0]).toMatchObject({
-      userName: "kanarazu-hitori",
+  test("start は Google の URL (openid だけ・戻り先は ORIGIN の /・nonce と state)", async () => {
+    const { body } = await call("POST", "/api/auth/google/start");
+    const u = new URL(body.url as string);
+    expect(`${u.origin}${u.pathname}`).toBe("https://accounts.google.com/o/oauth2/v2/auth");
+    expect(Object.fromEntries(u.searchParams)).toMatchObject({
+      client_id: CLIENT_ID,
+      redirect_uri: `${ORIGIN}/`,
+      response_type: "id_token",
+      scope: "openid",
+      prompt: "select_account",
     });
+    expect(u.searchParams.get("nonce")).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(u.searchParams.get("state")).toMatch(/^[A-Za-z0-9_-]{22}$/);
   });
 
-  test("ログインすると新しいセッション。ログアウトで消える", async () => {
-    await signUp();
-    const o = await call("POST", "/api/auth/login/options");
-    const v = await call("POST", "/api/auth/login/verify", {
-      body: { challengeId: o.body.challengeId, response: { id: "cred-1" } },
-    });
-    expect(v.res.status).toBe(200);
-    const cookie = (v.res.headers.get("Set-Cookie") as string).split(";")[0] as string;
-    expect((await call("GET", "/api/me", { cookie })).res.status).toBe(200);
-    const out = await call("POST", "/api/auth/logout", { cookie });
+  test("同じ Google ならいつも同じ人。ログアウトで消える", async () => {
+    const a = await signUp("same");
+    const out = await call("POST", "/api/auth/logout", { cookie: a });
     expect(out.res.headers.get("Set-Cookie")).toContain("Max-Age=0");
-    expect((await call("GET", "/api/me", { cookie })).res.status).toBe(401);
+    expect((await call("GET", "/api/me", { cookie: a })).body).not.toEqual({ signedIn: true });
+    const b = await signUp("same");
+    expect(b).not.toBe(a);
+    expect(d1.rows("SELECT * FROM users")).toHaveLength(1);
   });
 
-  test("確かめられなければ 401、形が違えば 400", async () => {
-    const o = await call("POST", "/api/auth/login/options");
-    const bad = await call("POST", "/api/auth/login/verify", {
-      body: { challengeId: o.body.challengeId, response: { id: "nope" } },
+  test("パスキーのころのセッションが残っていれば、その人に Google をつなぐ (引き継ぎ)。2 つ目の Google はつながない", async () => {
+    const old = await signUp("first");
+    d1.db.exec("DELETE FROM google_logins"); // パスキーのころの人 (Google がつながっていない) にする
+    const v = await googleIn("second", old);
+    expect(v.body).toEqual({ ok: true });
+    expect(d1.rows("SELECT * FROM users")).toHaveLength(1);
+    const again = await googleIn("third", old);
+    expect(again.body).toEqual({ ok: true });
+    expect(d1.rows("SELECT * FROM users")).toHaveLength(2);
+  });
+
+  test("確かめられなければ 401 (Cookie なし)。state は 1 回だけ。形が違えば 400", async () => {
+    const s = await call("POST", "/api/auth/google/start");
+    const q = new URL(s.body.url as string).searchParams;
+    const wrongNonce = await call("POST", "/api/auth/google/finish", {
+      body: { state: q.get("state"), idToken: await mint({ sub: "x", nonce: "other" }) },
     });
-    expect(bad.res.status).toBe(401);
-    expect(bad.body).toEqual({ error: "パスキーを確かめられない" });
-    expect(bad.res.headers.get("Set-Cookie")).toBeNull();
+    expect(wrongNonce.res.status).toBe(401);
+    expect(wrongNonce.body).toEqual({ error: "Google でのログインを確かめられない" });
+    expect(wrongNonce.res.headers.get("Set-Cookie")).toBeNull();
+    const reuse = await call("POST", "/api/auth/google/finish", {
+      body: { state: q.get("state"), idToken: await mint({ sub: "x", nonce: q.get("nonce") }) },
+    });
+    expect(reuse.res.status).toBe(401);
     for (const body of [
       {},
-      { challengeId: "a/b", response: { id: "x" } },
-      { challengeId: "a", response: {} },
-      { challengeId: "a", response: { id: "" } },
-    ]) {
-      expect((await call("POST", "/api/auth/register/verify", { body })).res.status).toBe(400);
+      { state: "a/b", idToken: "a.b.c" },
+      { state: "a", idToken: "a.b" },
+      { state: "a", idToken: `a.b.${"c".repeat(4096)}` },
+    ])
+      expect((await call("POST", "/api/auth/google/finish", { body })).res.status).toBe(400);
+    expect(
+      (await call("POST", "/api/auth/google/finish", { body: "{", type: "application/json" })).res.status,
+    ).toBe(400);
+  });
+
+  test("クライアント ID がなければ 503 (準備ができていない)", async () => {
+    for (const id of [undefined, ""]) {
+      env.GOOGLE_CLIENT_ID = id;
+      for (const p of ["start", "finish"]) {
+        const { res, body } = await call("POST", `/api/auth/google/${p}`);
+        expect(res.status).toBe(503);
+        expect(body).toEqual({ error: "Google のログインの準備ができていない" });
+      }
     }
-    expect(
-      (await call("POST", "/api/auth/register/options", { body: { displayName: "x".repeat(41) } })).res
-        .status,
-    ).toBe(400);
-    expect(
-      (await call("POST", "/api/auth/register/options", { body: "{", type: "application/json" })).res.status,
-    ).toBe(400);
+  });
+
+  test("パスキーの道はもうない", async () => {
+    const cookie = await signUp();
+    for (const p of [
+      "auth/register/options",
+      "auth/login/options",
+      "auth/register/verify",
+      "auth/login/verify",
+    ])
+      expect((await call("POST", `/api/${p}`, { cookie, body: {} })).res.status, p).toBe(404);
   });
 });
 
@@ -384,7 +417,7 @@ describe("服とコーデ", () => {
     const del = await call("DELETE", "/api/account", { cookie });
     expect(del.body).toEqual({ ok: true });
     expect(del.res.headers.get("Set-Cookie")).toContain("Max-Age=0");
-    for (const t of ["users", "passkeys", "logins", "clothes"])
+    for (const t of ["users", "google_logins", "logins", "clothes"])
       expect(d1.rows(`SELECT * FROM ${t}`)).toHaveLength(0);
   });
 

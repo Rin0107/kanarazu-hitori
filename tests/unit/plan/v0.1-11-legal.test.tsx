@@ -3,8 +3,8 @@
 // 持ち主の最重要の指定: 利用規約とプライバシーポリシーを画面からいつでも読める (src/Legal.tsx)。
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-const pk = vi.hoisted(() => ({ register: vi.fn(), login: vi.fn() }));
-vi.mock("../../../src/passkey", () => pk);
+const pk = vi.hoisted(() => ({ startGoogle: vi.fn(), finishGoogle: vi.fn(async () => false) }));
+vi.mock("../../../src/google", () => pk);
 
 import { button, click, dialog, render, setup, teardown, type World } from "./app-harness";
 
@@ -17,7 +17,7 @@ afterEach(teardown);
 
 test("AC-1: はじめての画面に「利用規約」「プライバシーポリシー」があり、押すと読める。「閉じる」で戻る", async () => {
   const el = await render();
-  expect(button(el, "はじめる")).toBeDefined();
+  expect(button(el, "Google ではじめる")).toBeDefined();
   await click(button(el, "利用規約"));
   const terms = dialog("利用規約");
   expect(terms?.querySelector("h2")?.textContent).toBe("利用規約");
@@ -69,7 +69,7 @@ test("AC-3: プライバシーポリシーに、集めるもの・集めない�
     "第三者に渡しません",
     "問い合わせ",
     "IP アドレス",
-    "パスキー",
+    "Google",
     "誰が反応したか",
     "作者",
   ])

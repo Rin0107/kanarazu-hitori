@@ -3,8 +3,8 @@
 // 持ち主の最重要の指定: 初めて使うときに、規約とポリシーへの同意を 1 回だけもらう (読めるリンクつき)。変えたときはもう一度。
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-const pk = vi.hoisted(() => ({ register: vi.fn(), login: vi.fn() }));
-vi.mock("../../../src/passkey", () => pk);
+const pk = vi.hoisted(() => ({ startGoogle: vi.fn(), finishGoogle: vi.fn(async () => false) }));
+vi.mock("../../../src/google", () => pk);
 
 import { button, click, dialog, render, section, setup, tab, teardown, type World } from "./app-harness";
 

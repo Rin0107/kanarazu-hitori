@@ -3,7 +3,7 @@
 持ち主: **sre**。壊れたときに、これだけを読めば戻せるように書く。
 
 ## 動かし方と確かめ方
-- 手元: `npm ci && npm run verify` (lint・型・テスト・ビルド・守りの検査)、`npm run e2e` (wrangler dev と手元の D1。パスキーは Chromium の仮想の認証器)
+- 手元: `npm ci && npm run verify` (lint・型・テスト・ビルド・守りの検査)、`npm run e2e` (wrangler dev と手元の D1。Google のログインの中は単体テスト)
 - 本番: `wk deploy` (工場がやる)。`npm run bundle` の `dist/` と `bundle/worker.js` と `migrations/` を deploy ブランチに置き、Cloudflare (Workers Builds) が版固定の wrangler で `d1 migrations apply` と `deploy` をする
 - 鍵はこのマシンにも repo にも置かない。D1 の database_id と ORIGIN は秘密ではない (wk が本番の wrangler.jsonc に書く)
 
@@ -11,7 +11,8 @@
 | 失敗 | 利用者に見えるもの | 確かめ方 |
 | --- | --- | --- |
 | セッションの期限切れ・消えた | ログインの前の画面に戻る (401) | `GET /api/me` が 401 |
-| パスキーを確かめられない | 「パスキーを確かめられない」 | 問題 (5 分) の期限、rp ID (= ORIGIN のホスト名) が合っているか |
+| Google のログインの準備ができていない | 「Google のログインの準備ができていない」(503) | `src/worker/google-client.ts` の `GOOGLE_CLIENT_ID` が空 (README の「Google のログイン」) |
+| Google でのログインを確かめられない | 「Google でのログインを確かめられない」(401) | state (5 分) の期限、Google Cloud の戻り先 (redirect URI = ORIGIN + "/")、クライアント ID、Google の公開鍵が読めるか |
 | 写真が大きい・Exif が残る | 理由を出す (400) | `src/worker/photo.ts` の理由の文 |
 | 上限 (服 500・コーデ 5000) | 「服は 500 着まで」など (400) | `LIMITS` (db.ts) |
 | Worker の中の失敗 | 「失敗した」(500)。ログは固定の文だけ | Cloudflare のダッシュボードの数 (中身は残らない) |
@@ -28,5 +29,6 @@
 <!-- 不安定なテストの記録 (日付・どのテスト・原因・直し方)。再実行で通すのは直したことにならない -->
 
 ## 依存
-- `@simplewebauthn/server` 14.0.3・`@simplewebauthn/browser` 14.0.0 — パスキー (2026-11-15。2 週間より前に出た版)
+- `@simplewebauthn/server` 14.0.3 — 守りの部分の src/worker/auth.ts (もう呼ばない) のためだけに残している。auth.ts を消すときに外す
+- Google のログインは依存なし (Web Crypto で id_token の署名を確かめる)
 - `zod` — 入力の検査。`react`・`react-dom` — 画面

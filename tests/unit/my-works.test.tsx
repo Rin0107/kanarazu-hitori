@@ -2,8 +2,8 @@
 // 自分の作品 (src/MyWorks.tsx) の、受け入れテストにない分かれ道。
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-const pk = vi.hoisted(() => ({ register: vi.fn(), login: vi.fn() }));
-vi.mock("../../src/passkey", () => pk);
+const pk = vi.hoisted(() => ({ startGoogle: vi.fn(), finishGoogle: vi.fn(async () => false) }));
+vi.mock("../../src/google", () => pk);
 
 import { button, click, render, section, setup, tab, teardown, type World } from "./plan/app-harness";
 
@@ -73,4 +73,29 @@ test.each([
   else expect(alert).toBe(text);
   expect(button(el, "はじめる")).toBeUndefined();
   expect(s.querySelector('[aria-label="設定"]')).not.toBeNull();
+});
+
+test("パスキーのころの人 (Google がまだ) には、設定に「Google をつなぐ」。移れなければ理由を出す", async () => {
+  w.routes["auth/google"] = () => [200, { linked: false }];
+  const el = await render();
+  await tab(el, "自分の作品");
+  const s = section(el, "自分の作品") as HTMLElement;
+  const set = s.querySelector('[aria-label="設定"]') as Element;
+  expect(set.textContent).not.toContain("Google でログイン中");
+  pk.startGoogle.mockRejectedValueOnce(new Error("x"));
+  await click(button(set, "Google をつなぐ"));
+  expect(pk.startGoogle).toHaveBeenCalledTimes(1);
+  expect(s.querySelector('[role="alert"]')?.textContent).toBe("Google の画面へ移れませんでした");
+});
+
+test("Google がつながっていれば (読めなくても)「Google でログイン中」だけ", async () => {
+  for (const answer of [() => [200, { linked: true }], () => [500, { error: "x" }]] as const) {
+    w.routes["auth/google"] = answer as never;
+    const el = await render();
+    await tab(el, "自分の作品");
+    const set = (section(el, "自分の作品") as HTMLElement).querySelector('[aria-label="設定"]') as Element;
+    expect(button(set, "Google をつなぐ")).toBeUndefined();
+    expect(set.textContent).toContain("Google でログイン中");
+    document.body.replaceChildren();
+  }
 });

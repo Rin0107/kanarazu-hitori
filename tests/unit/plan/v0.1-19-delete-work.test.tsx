@@ -3,8 +3,8 @@
 // 自分の作品はいつでも消せ、消したら本当に消える (最重要の指定の「消す」)。確かめてから消す。
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-const pk = vi.hoisted(() => ({ register: vi.fn(), login: vi.fn() }));
-vi.mock("../../../src/passkey", () => pk);
+const pk = vi.hoisted(() => ({ startGoogle: vi.fn(), finishGoogle: vi.fn(async () => false) }));
+vi.mock("../../../src/google", () => pk);
 
 import { button, click, render, section, setup, tab, teardown, type World } from "./app-harness";
 

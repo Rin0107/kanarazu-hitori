@@ -4,7 +4,7 @@ wakuwaku factory が作るアプリ (stack: web-db。ログインと D1 を持�
 
 ## 一番大事: 重要な情報を持たない (持つものは最小)
 
-- ログインは**パスキーだけ**。パスワード・メールアドレス・名前・住所・電話・IP・User-Agent・位置・支払いを**作らない・受け取らない・残さない**
+- ログインは**Google だけ** (2026-12-09 持ち主の決定。scope は openid だけ、サーバーには sub の SHA-256 の指紋だけ、client secret は持たない)。パスキーや他のログインは作らない。パスワード・メールアドレス・名前・住所・電話・IP・User-Agent・位置・支払いを**作らない・受け取らない・残さない**
 - サーバー (D1) に何を置くかは `DATA.md` と `migrations/` で決まっている。欄を足すときは、人に頼む (migrations は守りの部分)
 - **D1 に触れてよいのは `src/worker/db.ts` だけ** (`scripts/db-guard.mjs` が止める)。db.ts の関数は全部 userId で絞る。要る読み書きがなければ、db.ts に関数を足すよう人に頼む
 - 利用者 ID はセッションから決まる (`src/worker/index.ts`)。クライアントから受け取らない
@@ -26,7 +26,7 @@ wakuwaku factory が作るアプリ (stack: web-db。ログインと D1 を持�
 ## 正しさの決まり (docs/TESTING.md)
 
 **v3: 関門は段階に合わせる** (工場の docs/DESIGN-v3.md §5)。
-- **いつも**: lint・型・AC のテスト・ビルド・守りの検査 (`npm run verify`)・e2e (パスキーの登録とログインを、Chromium の仮想の認証器で)。セキュリティの決まり (上) はいつも全部
+- **いつも**: lint・型・AC のテスト・ビルド・守りの検査 (`npm run verify`)・e2e (ログインの前の画面と守り。Google のログインの中は単体テストでテストの鍵の id_token を使う)。セキュリティの決まり (上) はいつも全部
 - **認可のテスト**: データに触れる機能を足したら、**別の利用者からは届かない** (読めない・変えられない・消せない) ことを `tests/unit/worker.test.ts` の形でテストする
 - **出す前**: カバレッジ 100%・ミューテーション 95% (`npm run verify-ship`、CI の fuzz・mutation・formal を手で起動)
 - **仕様が先**: 誰のデータに届くかは `spec/Access.tla`、おすすめの性質は `spec/recommend.smt2`。cfg の INVARIANT ごとに `"Spec_<名前>: …"` のテスト

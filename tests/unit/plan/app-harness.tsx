@@ -1,5 +1,5 @@
 // 計画 v0.1 の受け入れテストが使う、App を描く道具 (wk が sha256 で固定する。変えない)
-// 使う側のテストは、先頭で "../../../src/passkey" を vi.mock してから、これを import する。
+// 使う側のテストは、先頭で "../../../src/google" を vi.mock してから、これを import する。
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { vi } from "vitest";

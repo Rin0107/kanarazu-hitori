@@ -1,5 +1,5 @@
 // サーバー (/api/) との通信。答えは zod で検査してから使う。
-// ログイン (src/passkey.ts) のあとは Cookie (HttpOnly) が自動で付くので、ここでは何も持たない。
+// ログイン (src/google.ts) のあとは Cookie (HttpOnly) が自動で付くので、ここでは何も持たない。
 import { z } from "zod";
 
 export class ApiError extends Error {
@@ -93,6 +93,8 @@ const Created = z.object({ id: z.string() });
 
 export const api = {
   me: () => call("me", z.object({ signedIn: z.literal(true) })),
+  /** Google がつながっているか (パスキーのころの人は false) */
+  googleLinked: () => call("auth/google", z.object({ linked: z.boolean() })).then((r) => r.linked),
   logout: () => call("auth/logout", Ok, { method: "POST" }),
   deleteAccount: () => call("account", Ok, { method: "DELETE" }),
   clothes: async () => (await call("clothes", z.object({ clothes: z.array(ClothingSchema) }))).clothes,

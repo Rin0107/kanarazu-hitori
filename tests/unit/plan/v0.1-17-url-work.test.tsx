@@ -3,8 +3,8 @@
 // URL の作品 (小さなアプリなど): 額の紙に題と行き先のホスト名を出す。開く前に「外のページに移ります」と確かめる (idea.md ## 守り)。
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-const pk = vi.hoisted(() => ({ register: vi.fn(), login: vi.fn() }));
-vi.mock("../../../src/passkey", () => pk);
+const pk = vi.hoisted(() => ({ startGoogle: vi.fn(), finishGoogle: vi.fn(async () => false) }));
+vi.mock("../../../src/google", () => pk);
 
 import { GALLERY, button, click, dialog, render, section, setup, teardown, type World } from "./app-harness";
 

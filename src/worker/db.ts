@@ -1,6 +1,6 @@
 // D1 に触れてよいのはこのファイルだけ (scripts/db-guard.mjs が CI で止める)。守りの部分 (wakuwaku guard で書き換え禁止)。
 // 利用者のデータを読む・書く関数は全部 userId を受け取り、必ず `WHERE user_id = ?` を付ける (他人のデータを読めない・消せない)。
-// 利用者をまたいで引くのは、ログインの途中 (パスキーの ID・セッションの指紋から誰かを知る) だけ。
+// 利用者をまたいで引くのは、ログインの途中 (Google の利用者番号の指紋・セッションの指紋から誰かを知る) だけ。
 // 作品は利用者をまたいで届ける (next)。返すのは GalleryWork だけで、user_id は返さない (持ち主の許可 2026-11-28)。
 
 import { makeNickname } from "../nickname";
@@ -182,6 +182,44 @@ export class Store {
     return { challenge: row.challenge, pendingUser: row.pending_user };
   }
 
+  /** Google の利用者番号の指紋から、利用者を引く。 */
+  async findGoogleUser(subjectHash: string): Promise<string | null> {
+    const row = await this.#db
+      .prepare("SELECT user_id FROM google_logins WHERE subject_hash = ?")
+      .bind(subjectHash)
+      .first<{ user_id: string }>();
+    return row === null ? null : row.user_id;
+  }
+
+  async createUserWithGoogle(userId: string, subjectHash: string, now: number) {
+    await this.#db.batch([
+      this.#db.prepare("INSERT INTO users (id, created_at) VALUES (?, ?)").bind(userId, now),
+      this.#db
+        .prepare("INSERT INTO google_logins (subject_hash, user_id, created_at) VALUES (?, ?, ?)")
+        .bind(subjectHash, userId, now),
+    ]);
+  }
+
+  /** この利用者に Google がつながっているか (パスキーのころの人は、つなぐまで false)。 */
+  async hasGoogle(userId: string): Promise<boolean> {
+    const row = await this.#db.prepare("SELECT 1 FROM google_logins WHERE user_id = ?").bind(userId).first();
+    return row !== null;
+  }
+
+  /** 今の利用者に Google をつなぐ (パスキーのころのアカウントの引き継ぎ)。もう別の Google がつながっていれば false。 */
+  async linkGoogle(userId: string, subjectHash: string, now: number): Promise<boolean> {
+    const r = await this.#db
+      .prepare(
+        "INSERT OR IGNORE INTO google_logins (subject_hash, user_id, created_at) SELECT ?, id, ? FROM users WHERE id = ?",
+      )
+      .bind(subjectHash, now, userId)
+      .run();
+    return r.meta.changes > 0;
+  }
+
+  // ---- パスキー: もう使わない (ログインは Google だけ)。src/worker/auth.ts (守りの部分、人だけが消せる) が
+  // まだ呼ぶので残している。auth.ts を消すときに、この 3 つと Passkey の型も消す ----
+
   async createUserWithPasskey(
     userId: string,
     credentialId: string,
@@ -263,6 +301,7 @@ export class Store {
             "outfits",
             "clothes",
             "logins",
+            "google_logins",
             "passkeys",
           ].map((t) => this.#db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(userId)),
         )

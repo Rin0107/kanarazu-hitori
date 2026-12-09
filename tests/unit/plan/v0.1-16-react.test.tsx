@@ -4,8 +4,8 @@
 // 押すと「届けました」と出て、「次の作品」で次が届く。言葉の欄は置かない。
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-const pk = vi.hoisted(() => ({ register: vi.fn(), login: vi.fn() }));
-vi.mock("../../../src/passkey", () => pk);
+const pk = vi.hoisted(() => ({ startGoogle: vi.fn(), finishGoogle: vi.fn(async () => false) }));
+vi.mock("../../../src/google", () => pk);
 
 import { button, click, render, section, setup, teardown, type World } from "./app-harness";
 

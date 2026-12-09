@@ -1,13 +1,6 @@
 // API の道と答えの形を細かく確かめる (ミューテーションで見つけた抜けを埋める)。
-import { beforeEach, describe, expect, test, vi } from "vitest";
-
-const sw = vi.hoisted(() => ({
-  generateRegistrationOptions: vi.fn(async (o: unknown) => ({ challenge: "c", o })),
-  generateAuthenticationOptions: vi.fn(async () => ({ challenge: "c" })),
-  verifyRegistrationResponse: vi.fn(),
-  verifyAuthenticationResponse: vi.fn(),
-}));
-vi.mock("@simplewebauthn/server", () => sw);
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { CLIENT_ID, mint, stubGoogleCerts } from "./google-key";
 
 import { DEFAULT_OUTFITS, MAX_PHOTO_BASE64, routeKey } from "../../src/worker/api";
 import worker, { type Env } from "../../src/worker/index";
@@ -21,12 +14,16 @@ let d1: ReturnType<typeof fakeEnv>["d1"];
 beforeEach(() => {
   const f = fakeEnv();
   d1 = f.d1;
-  env = { ...f.env, ORIGIN, ASSETS: { fetch: async () => new Response("asset") } as unknown as Fetcher };
-  let n = 0;
-  sw.verifyRegistrationResponse.mockImplementation(async () => ({
-    verified: true,
-    registrationInfo: { credential: { id: `cred-${++n}`, publicKey: new Uint8Array([1]), counter: 0 } },
-  }));
+  env = {
+    ...f.env,
+    ORIGIN,
+    GOOGLE_CLIENT_ID: CLIENT_ID,
+    ASSETS: { fetch: async () => new Response("asset") } as unknown as Fetcher,
+  };
+  stubGoogleCerts();
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 type Opts = { body?: unknown; cookie?: string; origin?: string | null; type?: string };
@@ -41,10 +38,13 @@ async function call(method: string, path: string, opts: Opts = {}) {
   return { res, body: (await res.json()) as Record<string, unknown> };
 }
 
-async function signUp(displayName = "わたし"): Promise<string> {
-  const o = await call("POST", "/api/auth/register/options", { body: { displayName } });
-  const v = await call("POST", "/api/auth/register/verify", {
-    body: { challengeId: o.body.challengeId, response: { id: "x" } },
+let subs = 0;
+
+async function signUp(sub = `sub-${++subs}`): Promise<string> {
+  const s = await call("POST", "/api/auth/google/start");
+  const q = new URL(s.body.url as string).searchParams;
+  const v = await call("POST", "/api/auth/google/finish", {
+    body: { state: q.get("state"), idToken: await mint({ sub, nonce: q.get("nonce") }) },
   });
   expect(v.body).toEqual({ ok: true });
   return (v.res.headers.get("Set-Cookie") as string).split(";")[0] as string;
@@ -191,26 +191,15 @@ describe("道と答えの形", () => {
   test("GET は Origin がなくても通る (読むだけ)。ログインの道は POST だけ", async () => {
     const cookie = await signUp();
     expect((await call("GET", "/api/me", { cookie, origin: null })).body).toEqual({ signedIn: true });
-    for (const p of [
-      "auth/register/options",
-      "auth/login/options",
-      "auth/register/verify",
-      "auth/login/verify",
-      "auth/logout",
-    ]) {
+    for (const p of ["auth/google/start", "auth/google/finish", "auth/logout"]) {
       expect((await call("GET", `/api/${p}`)).res.status, p).toBe(401);
     }
   });
 
-  test("ログイン・ログアウトの答えは {ok: true}。表示名は前後の空白を落とし、空なら「形が違う」", async () => {
-    const cookie = await signUp(" わたし ");
-    expect((sw.generateRegistrationOptions.mock.calls as unknown[][]).at(-1)?.[0]).toMatchObject({
-      userName: "わたし",
-    });
+  test("ログイン・ログアウトの答えは {ok: true}。形が違えば「形が違う」", async () => {
+    const cookie = await signUp();
     expect((await call("POST", "/api/auth/logout", { cookie })).body).toEqual({ ok: true });
-    const blank = await call("POST", "/api/auth/register/options", { body: { displayName: "   " } });
-    expect(blank.body).toEqual({ error: "形が違う" });
-    expect((await call("POST", "/api/auth/login/verify", { body: {} })).body).toEqual({ error: "形が違う" });
+    expect((await call("POST", "/api/auth/google/finish", { body: {} })).body).toEqual({ error: "形が違う" });
   });
 
   test("アカウントを消すのは DELETE だけ", async () => {

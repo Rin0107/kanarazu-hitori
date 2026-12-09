@@ -3,8 +3,8 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-const pk = vi.hoisted(() => ({ register: vi.fn(), login: vi.fn() }));
-vi.mock("../../src/passkey", () => pk);
+const pk = vi.hoisted(() => ({ startGoogle: vi.fn(), finishGoogle: vi.fn(async () => false) }));
+vi.mock("../../src/google", () => pk);
 const sh = vi.hoisted(() => ({ shrinkPhoto: vi.fn() }));
 vi.mock("../../src/shrink", () => sh);
 
