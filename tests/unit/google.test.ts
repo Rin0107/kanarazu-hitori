@@ -1,6 +1,6 @@
 // Google の id_token を確かめるところ (署名・iss・aud・exp・iat・nonce・sub) と、公開鍵の読み方。
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { GOOGLE_CERTS, googleCerts, verifyIdToken, type Jwk } from "../../src/worker/google";
+import { GOOGLE_CERTS, googleCerts, localTestCerts, verifyIdToken, type Jwk } from "../../src/worker/google";
 import { CLIENT_ID, JWK, KID, mint, stubGoogleCerts } from "./google-key";
 
 const NOW = Date.now();
@@ -106,5 +106,20 @@ describe("googleCerts", () => {
     vi.useRealTimers();
     vi.stubGlobal("fetch", async () => new Response("no", { status: 500 }));
     await expect(googleCerts(true)).rejects.toThrow("公開鍵を読めない");
+  });
+});
+
+describe("localTestCerts (e2e だけ)", () => {
+  const jwks = JSON.stringify({ keys: [JWK] });
+  test("ORIGIN が http://localhost: のときだけ、テストの鍵を使う", async () => {
+    expect(await (localTestCerts("http://localhost:8787", jwks) as () => Promise<Jwk[]>)()).toEqual([JWK]);
+    for (const [origin, v] of [
+      ["https://yume-nikki.wakuwaku-factory.workers.dev", jwks],
+      ["http://localhost.evil.example", jwks],
+      ["http://127.0.0.1:8787", jwks],
+      ["http://localhost:8787", undefined],
+      ["http://localhost:8787", ""],
+    ] as const)
+      expect(localTestCerts(origin, v), origin).toBeNull();
   });
 });

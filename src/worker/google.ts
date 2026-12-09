@@ -34,6 +34,16 @@ export const googleCerts: Certs = async (fresh) => {
   return keys;
 };
 
+/**
+ * e2e だけ: 手元の wrangler dev (ORIGIN が http://localhost:) のときだけ、テストの公開鍵 (JWKS の JSON) を Google の鍵の代わりに使う。
+ * 本番・プレビューの ORIGIN は https なので、値があっても効かない (wk deploy は vars を ORIGIN だけにする)。
+ */
+export function localTestCerts(origin: string, jwks: string | undefined): Certs | null {
+  if (jwks === undefined || jwks === "" || !origin.startsWith("http://localhost:")) return null;
+  const keys = (JSON.parse(jwks) as { keys: Jwk[] }).keys;
+  return async () => keys;
+}
+
 function fromBase64url(s: string): Uint8Array<ArrayBuffer> {
   const b = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
   return Uint8Array.from(b, (c) => c.charCodeAt(0));

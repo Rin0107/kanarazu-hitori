@@ -5,7 +5,7 @@
 //   - 失敗の中身は外に出さない。ログには固定の文だけ (本文や利用者の情報を残さない)
 import { handleApi, json, readJson } from "./api";
 import { Store, type DbEnv } from "./db";
-import { googleCerts, googleFinish, googleStart, type Certs } from "./google";
+import { googleCerts, googleFinish, googleStart, localTestCerts, type Certs } from "./google";
 import { GOOGLE_CLIENT_ID } from "./google-client";
 import { harden } from "./security";
 import { clearCookie, currentUser, endSession, startSession } from "./session";
@@ -17,6 +17,8 @@ export interface Env extends DbEnv {
   ORIGIN: string;
   /** Google の OAuth クライアント ID (公開してよい値)。手元の確認用。なければ src/worker/google-client.ts の値 */
   GOOGLE_CLIENT_ID?: string;
+  /** e2e だけ: テストの公開鍵 (JWKS の JSON)。ORIGIN が http://localhost: のときだけ効く (src/worker/google.ts) */
+  GOOGLE_TEST_JWKS?: string;
 }
 
 const Finish = z.object({
@@ -84,7 +86,8 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     if (!new URL(req.url).pathname.startsWith("/api/")) return harden(await env.ASSETS.fetch(req));
     try {
-      return harden(await route(req, env, Date.now()), true);
+      const certs = localTestCerts(env.ORIGIN, env.GOOGLE_TEST_JWKS) ?? googleCerts;
+      return harden(await route(req, env, Date.now(), certs), true);
     } catch {
       console.error("api: 処理に失敗した");
       return harden(json({ error: "失敗した" }, 500), true);
